@@ -14,6 +14,9 @@
   let sensorSeen = 0;
   let wakeLock = null;
   let myId = null;
+  let game = null;
+  let lastSeen = null;
+  const myTurn = () => !game || (game.current && game.current.id === myId && !game.pending);
 
   const REASONS = {
     'too-short': '너무 빨리 뗐어요. 누른 채로 팔을 크게 흔들어 보세요.',
@@ -117,6 +120,10 @@
   const grip = $('grip');
   grip.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    if (!myTurn()) {
+      showResult(game && game.pending ? '⏳ 공이 굴러가는 중이에요' : `⏳ ${game && game.current ? esc(game.current.name) + '님 차례예요' : '차례를 기다려 주세요'}`, true);
+      return;
+    }
     try { grip.setPointerCapture(e.pointerId); } catch {}
     detector.grip(performance.now());
     grip.classList.add('held');
@@ -154,6 +161,9 @@
     if (msg.type === 'welcome') {
       myId = msg.id;
       $('nameLabel').textContent = msg.name;
+      if (msg.game) onGame(msg.game);
+    } else if (msg.type === 'game') {
+      onGame(msg.game);
     } else if (msg.type === 'throw' && net && msg.player === myId) {
       const d = msg.data;
       showResult(
@@ -165,6 +175,40 @@
       if (msg.code === 'no-room') { net.close(); setConn('closed'); }
     }
   }
+
+  function onGame(g) {
+    const wasMine = myTurn();
+    game = g;
+    const me = g.players.find((p) => p.id === myId);
+    const score = me ? ` · 내 점수 <b>${me.total}</b>` : '';
+    const el = $('turnInfo');
+    const mine = g.current && g.current.id === myId;
+    el.classList.toggle('mine', !!mine && !g.pending);
+    if (g.phase === 'over') {
+      const best = g.players.slice().sort((a, b) => b.total - a.total)[0];
+      el.innerHTML = `🏁 게임 끝! 1등 ${esc(best.name)} ${best.total}점<small>게임 화면에서 새 게임을 누르면 다시 시작해요${score}</small>`;
+    } else if (g.pending) {
+      el.innerHTML = `🎳 공이 굴러가는 중…<small>${score.replace(' · ', '')}</small>`;
+    } else if (mine) {
+      el.innerHTML = `🎳 내 차례! ${g.current.frame}프레임 ${g.current.ball}구<small>남은 핀 ${g.rack.filter(Boolean).length}개${score}</small>`;
+    } else if (g.current) {
+      el.innerHTML = `${esc(g.current.name)}님 차례예요<small>${g.current.frame}프레임 ${g.current.ball}구${score}</small>`;
+    } else {
+      el.innerHTML = '차례를 기다리는 중';
+    }
+    grip.classList.toggle('wait', !myTurn());
+    if (!wasMine && myTurn() && navigator.vibrate) navigator.vibrate([80, 60, 80]);
+    // 내 투구 결과
+    const last = g.last;
+    if (last && last.throwId !== lastSeen) {
+      lastSeen = last.throwId;
+      if (me && last.name === me.name) {
+        const txt = last.mark === 'X' ? '스트라이크! 🎉' : last.mark === '/' ? '스페어! ✨' : `${last.knocked}핀`;
+        showResult(`🎳 ${last.frame}프레임 ${last.ball}구: <b>${txt}</b>`);
+      }
+    }
+  }
+  function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
   // ---------- 화면 ----------
   function drawMeter() {
@@ -187,6 +231,7 @@
   // ---------- 테스트 투구 ----------
   for (const id of ['tSpeed', 'tAngle', 'tSpin']) bindOutput($(id));
   $('testThrow').addEventListener('click', () => {
+    if (!myTurn()) { showResult('⏳ 내 차례가 아니에요', true); return; }
     sendThrow({
       speed: +$('tSpeed').value, angle: +$('tAngle').value, spin: +$('tSpin').value,
       aim: detector.aim, peakAcc: 0, duration: 0, source: 'test',

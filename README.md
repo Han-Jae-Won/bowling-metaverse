@@ -1,4 +1,4 @@
-# 🎳 볼링 메타버스 (1단계: 휴대폰 스윙 인식 프로토타입)
+# 🎳 볼링 메타버스 (3단계: 멀티플레이)
 
 휴대폰을 볼링공처럼 쥐고 팔을 흔들면, 모션 센서로 스윙을 인식해 **속도·방향·회전**을 WebSocket 서버로 보내고,
 게임 화면(PC 또는 다른 휴대폰 브라우저)에서 공이 굴러갑니다. 서버는 처음부터 **방(room) 단위**라서 여러 명이 같은 방에 들어올 수 있어요.
@@ -54,10 +54,13 @@ cloudflared tunnel --url http://localhost:3000
 
 ```
 server.js            HTTP/HTTPS 서버, 정적 파일, QR, WebSocket 연결
-src/rooms.js         방 관리와 메시지 프로토콜 (3단계 차례/점수 로직이 들어갈 곳)
+src/rooms.js         방 관리와 메시지 프로토콜
+src/game.js          게임 진행: 차례, 프레임, 남은 핀, 나갔다 들어오기
+src/scoring.js       볼링 점수 계산(스트라이크, 스페어, 10프레임)
 public/swing.js      스윙 인식기 (브라우저/Node 공용, 테스트 있음)
 public/controller.*  휴대폰 컨트롤러
-public/viewer.*      게임 화면 (지금은 임시 2D 레인, 2단계에서 3D + 물리)
+public/viewer.*      게임 화면 (three.js 3D 레인, 카메라, 핀 상태 표시)
+public/physics.mjs   레인 물리 (cannon-es: 공, 핀 10개, 거터, 피트, 쓰러진 핀 판정). 브라우저/Node 공용
 public/net.js        WebSocket 자동 재연결
 test/                node --test 테스트
 ```
@@ -65,9 +68,32 @@ test/                node --test 테스트
 ### 메시지 프로토콜 (`/ws`, JSON)
 
 - 보내기: `hello {role:'viewer'|'controller', room, name}`, `aim {aim}`, `state {state}`, `throw {data}`, `ping`
-- 받기: `welcome {id, room, history}`, `room {players, viewers}`, `aim`, `state`, `throw {player, name, n, data}`, `error {code, message}`, `pong`
+  - 뷰어만: `result {throwId, standing[10]}`(호스트만 인정), `newGame`
+- 받기: `welcome {id, room, history, game, host}`, `room {players, viewers}`, `aim`, `state`, `throw {player, name, n, data, frame, ball, rack}`, `game {game, host}`, `error {code, message}`, `pong`
+  - `game`: `{ phase: waiting|ready|rolling|over, current:{id,name,frame,ball}, rack[10], pending, last:{name,knocked,mark}, players:[{name, connected, frames:[{marks, score}], total, done}] }`
 
 뷰어가 방 코드 없이 들어오면 새 방(4글자)이 만들어지고, 모두 나가면 방이 지워져요. 한 방 최대 8명.
+
+## 3D 레인과 물리 (2단계)
+
+- 3D는 [three.js](https://threejs.org), 물리는 [cannon-es](https://github.com/pmndrs/cannon-es). 서버가 `node_modules`에서 `/vendor/…`로 바로 내려줘서 인터넷이 없는 와이파이에서도 돌아가요.
+- 레인 규격은 실제와 같아요: 길이 18.29m, 폭 1.054m, 공 15파운드(6.8kg, 지름 21.8cm), 핀 높이 38.1cm, 핀 간격 30.5cm.
+- 투구 값은 서버에서 온 그대로 써요: 속도(m/s) → 공 속도, 방향(°) → 출발 각도, 조준(-1~1) → 파울라인에서 서는 위치, 회전(°/s) → 공의 옆회전.
+- **훅**은 가짜 힘이 아니라 마찰로 생겨요. 레인 앞 12.2m는 기름이 있어서 공이 미끄러지고(μ 0.04), 그 뒤는 말라서(μ 0.2) 옆회전이 레인을 붙잡아 휘어요. 회전이 +면 오른쪽, -면 왼쪽으로 휩니다.
+- 핀이 30° 넘게 기울거나 거터/피트로 떨어지면 쓰러진 것으로 셉니다. 모든 핀이 멈추면 결과(배너, 투구 기록의 "결과" 칸, 오른쪽 위 핀 지도)가 나와요.
+- 휴대폰 없이 확인하려면 게임 화면 브라우저 콘솔에서 `__viewer.throw({ speed: 8, angle: 0, spin: 300, aim: -0.3 })`.
+- 감도 값(기름 길이, 마찰, 회전 배율)은 `public/physics.mjs`의 `DIM`에 모여 있어요. 4단계 실기기 테스트에서 조정합니다.
+- 방향 1°가 핀 앞에서 약 30cm 차이라서, 실제 볼링처럼 방향에 아주 민감해요.
+
+## 멀티플레이 (3단계)
+
+- 휴대폰으로 방에 들어온 순서대로 **한 프레임씩** 돌아가며 던져요. 10프레임까지 정식 볼링 점수(스트라이크, 스페어 보너스, 10프레임 3구)로 계산해요.
+- 내 차례가 아니면 휴대폰 버튼이 흐려지고, 차례가 오면 진동과 함께 "내 차례!"가 떠요. 서버도 차례가 아닌 투구는 거절해요.
+- 프레임의 두 번째 투구는 **남은 핀만** 세워요(쓰러진 핀은 치움). 게임 화면 아래에 점수판, 왼쪽 위에 지금 차례가 보여요.
+- 점수는 **가장 먼저 연 게임 화면(호스트)**의 물리 결과 하나로 정해요. 게임 화면을 여러 개 열어도(PC + 휴대폰) 점수는 같아요. 호스트 화면을 닫으면 다음 화면이 호스트가 돼요.
+- 결과가 30초 안에 안 오면(게임 화면이 꺼짐 등) 그 투구는 무효, 같은 사람이 다시 던져요.
+- 중간에 나가도 점수판은 남고, **같은 이름으로 다시 들어오면 이어서** 쳐요. 한 번도 안 던지고 나간 사람은 점수판에서 빠져요. 늦게 들어온 사람은 맨 뒤에 붙어 1프레임부터 쳐요.
+- 게임이 끝나면 1등을 보여 주고, 게임 화면의 **새 게임** 버튼으로 다시 시작해요.
 
 ## 환경 변수
 

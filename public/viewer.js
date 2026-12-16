@@ -172,8 +172,8 @@ sim.onDone = (r) => {
     showBanner(`${esc(t.name)} · ${r.knocked}핀 (연습)`);
     const cell = document.querySelector(`#throw-${t.id} .res`);
     if (cell) cell.textContent = r.knocked;
-  } else if (myId && myId === hostId) {
-    // 점수는 호스트 화면의 물리 결과 하나로 정한다. 배너는 서버가 game 메시지로 모두에게 알려 준다.
+  } else {
+    // 서버는 먼저 도착한 결과 하나만 쓴다(게임 화면이 여러 개여도 점수는 하나). 배너는 서버의 game 메시지로 뜬다.
     net.send({ type: 'result', throwId: t.id, standing: r.standing });
   }
   updatePinMap();
@@ -491,6 +491,16 @@ function loop(now) {
 }
 updatePinMap();
 requestAnimationFrame(loop);
+
+// 탭이 가려지면 requestAnimationFrame이 멈춘다. 굴러가는 공이 있으면 타이머로 물리만 계속 돌려 결과를 보낸다.
+let hiddenLast = 0;
+setInterval(() => {
+  if (!document.hidden || sim.phase === 'idle' || sim.phase === 'done') { hiddenLast = performance.now(); return; }
+  const now = performance.now();
+  const steps = Math.min(600, Math.round((now - hiddenLast) * 0.12));
+  hiddenLast = now;
+  for (let i = 0; i < steps && sim.phase !== 'done'; i++) sim.world.step(1 / 120);
+}, 250);
 
 // ---------------- 기타 ----------------
 let bannerTimer = null;

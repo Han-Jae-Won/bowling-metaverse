@@ -107,7 +107,7 @@ test('방이 비면 지워진다, 정적 파일/QR 제공', async (t) => {
   assert.match(await qr.text(), /<svg/);
 });
 
-test('차례, 호스트 뷰어 결과로 점수, 결과가 안 오면 무효', async (t) => {
+test('차례, 먼저 온 뷰어 결과로 점수, 결과가 안 오면 서버가 계산', async (t) => {
   const srv = await start({ port: 0, httpsPort: 0, quiet: true, resultTimeout: 300 });
   t.after(() => srv.close());
   const join = async (hello) => {
@@ -120,7 +120,6 @@ test('차례, 호스트 뷰어 결과로 점수, 결과가 안 오면 무효', a
   const host = await join({ role: 'viewer' });
   const room = host.welcome.room;
   const v2 = await join({ role: 'viewer', room });
-  assert.equal(v2.welcome.host, host.welcome.id);
   const a = await join({ role: 'controller', room, name: '가' });
   const b = await join({ role: 'controller', room, name: '가' });
   assert.equal(b.welcome.name, '가2');
@@ -136,29 +135,48 @@ test('차례, 호스트 뷰어 결과로 점수, 결과가 안 오면 무효', a
   assert.deepEqual([th.frame, th.ball], [1, 1]);
   assert.equal(th.rack.filter(Boolean).length, 10);
 
-  // 호스트가 아닌 뷰어의 결과는 무시, 호스트 결과로 점수
+  // 먼저 온 결과(두 번째 화면)를 쓰고, 늦게 온 결과는 무시
   const standing = new Array(10).fill(false); standing[6] = true; standing[9] = true;
-  v2.send({ type: 'result', throwId: th.id, standing: new Array(10).fill(false) });
-  host.send({ type: 'result', throwId: th.id, standing });
+  v2.send({ type: 'result', throwId: th.id, standing });
   const g = await a.next((m) => m.type === 'game' && m.game.last);
+  host.send({ type: 'result', throwId: th.id, standing: new Array(10).fill(false) });
   assert.equal(g.game.last.knocked, 8);
   assert.deepEqual(g.game.current, { id: a.welcome.id, name: '가', frame: 1, ball: 2 });
   assert.deepEqual(g.game.rack, standing);
 
-  // 결과가 안 오면 무효, 같은 사람이 다시
+  // 아무 화면도 결과를 안 보내면 서버가 같은 물리로 계산해서 진행
   await new Promise((r) => setTimeout(r, 850));
-  a.send({ type: 'throw', data: { speed: 7 } });
+  a.send({ type: 'throw', data: { speed: 7, angle: 0, spin: 0, aim: -0.5 } });
   const th2 = await host.next((m) => m.type === 'throw');
   assert.equal(th2.ball, 2);
-  assert.equal((await a.next((m) => m.type === 'error')).code, 'result-timeout');
-  const g2 = await host.next((m) => m.type === 'game' && m.game.phase === 'ready' && m.game.pending == null && m.game.current.ball === 2);
-  assert.equal(g2.game.current.name, '가');
+  const g2 = await host.next((m) => m.type === 'game' && m.game.last && m.game.last.throwId === th2.id, 15000);
+  assert.ok(g2.game.last.knocked >= 0 && g2.game.last.knocked <= 2);
+  assert.equal(g2.game.last.by, 'server');
+  assert.equal(g2.game.current.name, '가2');
 
   // 새 게임
   host.send({ type: 'newGame' });
   const g3 = await b.next((m) => m.type === 'game' && m.game.number === 2);
   assert.equal(g3.game.players[0].total, 0);
   for (const c of [host, v2, a, b]) c.ws.close();
+});
+
+test('서버 계산을 끄면 결과가 안 올 때 투구 무효', async (t) => {
+  const srv = await start({ port: 0, httpsPort: 0, quiet: true, resultTimeout: 200, noServerSim: true });
+  t.after(() => srv.close());
+  const v = client(srv.httpPort);
+  await v.open();
+  v.send({ type: 'hello', role: 'viewer', room: 'VD23' });
+  await v.next((m) => m.type === 'welcome');
+  const a = client(srv.httpPort);
+  await a.open();
+  a.send({ type: 'hello', role: 'controller', room: 'VD23', name: '가' });
+  await a.next((m) => m.type === 'welcome');
+  a.send({ type: 'throw', data: { speed: 7 } });
+  assert.equal((await a.next((m) => m.type === 'error')).code, 'result-timeout');
+  const g = await v.next((m) => m.type === 'game' && m.game.phase === 'ready' && !m.game.pending);
+  assert.equal(g.game.current.ball, 1);
+  for (const c of [v, a]) c.ws.close();
 });
 
 test('스윙 기록: 컨트롤러가 올리고 게임 화면이 받는다', async (t) => {

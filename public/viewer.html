@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>볼링 게임 화면</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="viewer">
+  <main>
+    <section class="stage">
+      <canvas id="lane"></canvas>
+      <div id="banner" class="banner hidden"></div>
+    </section>
+    <aside>
+      <div class="roombox">
+        <div>방 코드</div>
+        <div id="roomCode" class="code">····</div>
+        <img id="qr" alt="컨트롤러 QR" />
+        <a id="ctrlLink" class="small" target="_blank"></a>
+        <div id="conn" class="dot">연결 중</div>
+      </div>
+      <h3>플레이어 <span id="pCount"></span></h3>
+      <ul id="players" class="players"><li class="muted">휴대폰으로 QR을 찍어 들어오세요</li></ul>
+      <h3>투구 기록</h3>
+      <table class="log">
+        <thead><tr><th>#</th><th>이름</th><th>속도</th><th>방향</th><th>회전</th><th>조준</th></tr></thead>
+        <tbody id="log"></tbody>
+      </table>
+    </aside>
+  </main>
+  <script src="net.js"></script>
+  <script src="viewer.js"></script>
+</body>
+</html>

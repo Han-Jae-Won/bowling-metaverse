@@ -7,6 +7,9 @@ body {
 }
 .hidden { display: none !important; }
 .join { max-width: 440px; margin: auto; padding: 20px; display: flex; flex-direction: column; gap: 12px; touch-action: auto; height: 100%; overflow-y: auto; }
+.join-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.join-head h1 { margin: 0; }
+.home-link { font-size: .88em; font-weight: 700; padding: 7px 12px; border-radius: 10px; border: 1px solid #2c3a48; background: #141d27; color: #cbd5e1; text-decoration: none; }
 .join h1 { margin: 0 0 4px; }
 .join input { font: inherit; width: 100%; padding: 12px; margin-top: 6px; border-radius: 12px; border: 1px solid #2c3a48; background: #121a22; color: #fff; }
 .join > button { font: inherit; font-weight: 700; padding: 14px; border: 0; border-radius: 14px; background: linear-gradient(180deg, #f59e0b, #d97706); color: #1a1206; }
@@ -30,8 +33,16 @@ header { display: flex; align-items: center; gap: 12px; font-size: .9em; color: 
 header .who { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 header .who i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; background: #888; }
 header .score { font-weight: 800; color: #fcd34d; font-size: 1.25em; }
-.leave-btn { font: inherit; font-size: .82em; font-weight: 700; padding: 5px 10px; border-radius: 9px; border: 1px solid rgba(248,113,113,.35); background: rgba(239,68,68,.15); color: #fca5a5; cursor: pointer; flex: none; }
-.leave-btn:active { background: rgba(239,68,68,.3); }
+.leave-btn { font: inherit; font-size: .82em; font-weight: 700; padding: 6px 12px; border-radius: 9px; border: 1px solid rgba(248,113,113,.45); background: rgba(239,68,68,.2); color: #fca5a5; cursor: pointer; flex: none; touch-action: manipulation; }
+.leave-btn:active { background: rgba(239,68,68,.38); }
+.leave-modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(4,8,14,.74); backdrop-filter: blur(6px); padding: 20px; }
+.leave-modal .box { width: min(320px, 100%); padding: 20px; border-radius: 18px; background: #141c26; border: 1px solid rgba(255,255,255,.14); text-align: center; }
+.leave-modal h3 { margin: 0 0 8px; font-size: 1.15em; }
+.leave-modal p { margin: 0 0 16px; color: #94a3b8; font-size: .92em; }
+.leave-modal .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.leave-modal button { font: inherit; font-weight: 800; padding: 11px; border-radius: 12px; border: 0; cursor: pointer; touch-action: manipulation; }
+.leave-modal .cancel { background: #263241; color: #e2e8f0; }
+.leave-modal .ok { background: linear-gradient(180deg, #ef4444, #b91c1c); color: #fff; }
 .dot::before { content: "●"; margin-right: 4px; color: #f59e0b; }
 .dot.open::before { color: #22c55e; } .dot.closed::before { color: #ef4444; }
 .prompt { margin: 8px auto 0; padding: 8px 16px; border-radius: 999px; background: rgba(255,255,255,.06); font-weight: 700; text-align: center; max-width: 90%; transition: background .2s; }

@@ -18,7 +18,10 @@
     </div>
   </div>
 
-  <h2>보드 · 테이블탑 3D 게임 (10종) <small id="roomCount"></small></h2>
+  <h2>스토리 3D 액션 · 어드벤처 게임 (8종) <small id="roomCount"></small></h2>
+  <div id="storyGames"></div>
+
+  <h2>보드 · 테이블탑 3D 게임 (10종)</h2>
   <div id="boardGames"></div>
 
   <h2>실시간 3D 액션 파티 게임 (3종)</h2>
@@ -30,6 +33,16 @@
   </a>
 
   <script>
+    const STORY_GAMES = [
+      { kind: 'knight', icon: '⚔️', title: '왕국의 마지막 기사', desc: '3장 3D 판타지 액션 RPG — 성문 고블린 방어 → 암흑 기사단 돌파 → 흑룡 말가로스 토벌.' },
+      { kind: 'space', icon: '🚀', title: '은하계 최후의 함대', desc: '3장 3D 우주 슈팅 — 소행성 정찰 드론 → 외계 레이저 함대 → 오메가 모선 코어 격파.' },
+      { kind: 'heist', icon: '🕵️', title: '자정의 미술관 대탈출', desc: '3장 3D 잠입 하이스트 — 황금 가면 잠입 → 레이저 보안 다이아 탈취 → 옥상 헬기장 탈출.' },
+      { kind: 'zombie', icon: '🧟', title: '새벽 4시 편의점 사수', desc: '3장 3D 좀비 서바이벌 — 정전 습격 방어 → 구조 신호탄 수집 → 거대 타이탄 좀비 결전.' },
+      { kind: 'pirate', icon: '🏴‍☠️', title: '저주받은 해적선 대항해', desc: '3장 3D 해상 액션 — 침몰선 보물 인양 → 유령 함대 포격전 → 심해 크라켄 토벌.' },
+      { kind: 'escape', icon: '🌋', title: '화산섬 최후의 탈출', desc: '3장 3D 재난 액션 — 용암 낙석 속 연료 회수 → 협곡 신호기 점화 → 절벽 구조선 탈출.' },
+      { kind: 'wizard', icon: '🔮', title: '마법학교 금지된 도서관', desc: '3장 3D 마법 액션 — 도망치는 마도서 포획 → 거울 환영 기사단 → 고대 아크리치 봉인.' },
+      { kind: 'cyber', icon: '🤖', title: '네온 시티 해커 구출작전', desc: '3장 3D 사이버펑크 액션 — 서버 노드 해킹 → 방화벽 드론 돌파 → 중앙 AI 메인프레임 정지.' },
+    ];
     const BOARD_GAMES = [
       { kind: 'alggagi', icon: '⚪', title: '3D 원목 알까기', desc: '비자나무 바둑판 위 물리 알까기. 360° 아날로그/키보드로 조준해 상대 돌을 떨어뜨리세요.' },
       { kind: 'yut', icon: '🪵', title: '3D 윷놀이', desc: '멍석 위 3D 윷가락 4개 투척! 업기·잡기·지름길로 말 3개를 먼저 완주시키면 승리.' },
@@ -61,6 +74,7 @@
         </div>
       `).join('');
     }
+    renderCards('storyGames', STORY_GAMES);
     renderCards('boardGames', BOARD_GAMES);
     renderCards('actionGames', ACTION_GAMES);
 
@@ -74,7 +88,7 @@
     setChoice(localStorage.getItem('bowl.inputChoice') === 'keyboard' ? 'keyboard' : 'phone');
 
     // 게임별 실시간 방 목록 갱신
-    const ALL_KINDS = [...BOARD_GAMES, ...ACTION_GAMES].map((g) => g.kind);
+    const ALL_KINDS = [...STORY_GAMES, ...BOARD_GAMES, ...ACTION_GAMES].map((g) => g.kind);
     function loadRooms() {
       fetch('/api/rooms')
         .then((r) => r.json())
@@ -105,6 +119,7 @@
         .catch(() => {});
     }
     loadRooms();
+    window.addEventListener('pageshow', loadRooms);
     setInterval(loadRooms, 4000);
   </script>
 </body>

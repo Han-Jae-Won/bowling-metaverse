@@ -226,7 +226,7 @@ function loop() {
   clock.update();
   const dt = Math.min(0.05, clock.getDelta());
   const t = clock.getElapsed();
-  const kPos = 1 - Math.exp(-dt * 16);
+  const kPos = 1 - Math.exp(-dt * 26);
 
   for (const o of bombMap.values()) {
     o.x += (o.tx - o.x) * kPos; o.z += (o.tz - o.z) * kPos;
@@ -242,7 +242,7 @@ function loop() {
     const p = a.p || {};
     if (Math.hypot(a.tx - a.x, a.tz - a.z) > 3) { a.x = a.tx; a.z = a.tz; }
     a.x += (a.tx - a.x) * kPos; a.z += (a.tz - a.z) * kPos;
-    a.h = angLerp(a.h, a.th, 1 - Math.exp(-dt * 14));
+    a.h = angLerp(a.h, a.th, 1 - Math.exp(-dt * 22));
     a.root.position.set(a.x, 0, a.z);
     a.root.rotation.y = a.h;
     a.root.visible = a.alive && (!p.inv || Math.sin(t * 20) > -0.3);

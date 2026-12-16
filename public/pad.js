@@ -101,9 +101,18 @@
   }
   $('joinBtn').addEventListener('click', join);
 
-  function leaveGame(reason = '게임에서 나왔어요.') {
-    const inPlay = game && (game.phase === 'play' || game.phase === 'countdown');
-    if (inPlay && net && net.ws && net.ws.readyState === 1 && !confirm('진행 중인 게임에서 나갈까요?')) return;
+  // 페이지 내 나가기 확인 모달 (모바일 WebView/QR 브라우저에서 window.confirm이 막히는 문제 방지)
+  const leaveModal = document.createElement('div');
+  leaveModal.className = 'leave-modal hidden';
+  leaveModal.innerHTML = `<div class="box"><h3>게임에서 나갈까요?</h3><p>진행 중인 게임에서 퇴장하고 방 목록으로 돌아가요.</p><div class="acts"><button type="button" class="cancel">계속 하기</button><button type="button" class="ok">나가기</button></div></div>`;
+  document.body.appendChild(leaveModal);
+  leaveModal.querySelector('.cancel').addEventListener('click', () => leaveModal.classList.add('hidden'));
+  leaveModal.querySelector('.ok').addEventListener('click', () => {
+    leaveModal.classList.add('hidden');
+    performLeave('게임에서 나왔어요.');
+  });
+
+  async function performLeave(reason = '게임에서 나왔어요.') {
     clearTimeout(sendTimer);
     sendTimer = null;
     touches.clear();
@@ -111,11 +120,8 @@
     keyStick = { x: 0, y: 0 };
     stick = { x: 0, y: 0 };
     paintStick();
-    if (net) {
-      net.send({ type: 'leave' });
-      net.close();
-      net = null;
-    }
+    const curNet = net;
+    net = null;
     myId = null;
     game = null;
     wasHot = false;
@@ -126,30 +132,43 @@
       u.searchParams.delete('room');
       history.replaceState(null, '', u);
     }
+    if (curNet) await curNet.leaveAndClose(250);
     $('pad').classList.add('hidden');
     $('join').classList.remove('hidden');
     $('joinMsg').textContent = reason;
+    loadRooms();
+  }
+
+  function leaveGame(reason = '게임에서 나왔어요.', force = false) {
+    const inPlay = game && (game.phase === 'play' || game.phase === 'countdown');
+    const isConnected = net && net.ws && net.ws.readyState === 1;
+    if (!force && inPlay && isConnected) {
+      leaveModal.classList.remove('hidden');
+      return;
+    }
+    performLeave(reason);
   }
   $('leaveBtn').addEventListener('click', () => leaveGame());
+  addEventListener('pagehide', () => {
+    if (net) { net.send({ type: 'leave' }); net.close(); net = null; }
+  });
 
   // ---------- 방향키 / 조이스틱 계산 ----------
-  function dpadDir(e) {
-    const r = dpad.getBoundingClientRect();
+  function dpadDir(e, r) {
     const dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
     const dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
-    if (Math.hypot(dx, dy) < 0.18) return { x: 0, y: 0 };
+    if (Math.hypot(dx, dy) < 0.12) return { x: 0, y: 0 };
     // 8방향으로 맞춘다(대각선 포함)
     const a = Math.round(Math.atan2(-dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
     return { x: Math.round(Math.cos(a) * 1000) / 1000, y: Math.round(Math.sin(a) * 1000) / 1000 };
   }
 
-  function analogDir(e) {
-    const r = analog.getBoundingClientRect();
+  function analogDir(e, r) {
     const radius = Math.max(1, r.width * 0.42);
     const dx = (e.clientX - (r.left + r.width / 2)) / radius;
     const dy = -(e.clientY - (r.top + r.height / 2)) / radius; // y+가 위
     const raw = Math.hypot(dx, dy);
-    const dead = 0.12;
+    const dead = 0.08;
     if (raw < dead) return { x: 0, y: 0 };
     const mag = Math.min(1, (raw - dead) / (1 - dead));
     const x = (dx / raw) * mag;
@@ -183,10 +202,10 @@
 
   function schedulePad(immediate) {
     const now = performance.now();
-    if (immediate || stickMode === 'dpad' || now - lastSent >= 30) {
+    if (immediate || stickMode === 'dpad' || now - lastSent >= 16) {
       sendPad();
     } else if (!sendTimer) {
-      sendTimer = setTimeout(sendPad, 30 - (now - lastSent));
+      sendTimer = setTimeout(sendPad, 16 - (now - lastSent));
     }
   }
 
@@ -210,19 +229,22 @@
   }
 
   function bindStick(el, readDir) {
+    let cachedRect = null;
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       try { el.setPointerCapture(e.pointerId); } catch {}
-      touches.set(e.pointerId, readDir(e));
-      updateStick();
+      cachedRect = el.getBoundingClientRect();
+      touches.set(e.pointerId, readDir(e, cachedRect));
+      updateStick(true);
     });
     el.addEventListener('pointermove', (e) => {
       if (!touches.has(e.pointerId)) return;
-      touches.set(e.pointerId, readDir(e));
+      touches.set(e.pointerId, readDir(e, cachedRect || el.getBoundingClientRect()));
       updateStick();
     });
     const lift = (e) => {
       if (!touches.delete(e.pointerId)) return;
+      if (!touches.size) cachedRect = null;
       updateStick(true);
     };
     el.addEventListener('pointerup', lift);
@@ -242,8 +264,8 @@
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       el.classList.add('down');
-      buzz(15);
       net && net.send({ type: 'button', b });
+      buzz(12);
     });
     const up = () => el.classList.remove('down');
     el.addEventListener('pointerup', up);
@@ -300,6 +322,10 @@
       if (msg.viewers === 0) $('prompt').textContent = '📺 게임 화면이 닫혔어요 (나가기 버튼으로 퇴장)';
     } else if (msg.type === 'fx') onFx(msg);
     else if (msg.type === 'error') {
+      if (msg.code === 'room-closed') {
+        performLeave(msg.message || '방장이 게임방을 닫았어요.');
+        return;
+      }
       $('prompt').textContent = '❌ ' + msg.message;
       if (msg.code === 'no-room' && net) { net.close(); setConn('closed'); }
     }
@@ -325,25 +351,31 @@
     if (hot && !wasHot) buzz([40, 30, 40]);
     wasHot = hot;
     $('startBtn').classList.toggle('hidden', !(g.phase === 'lobby' || g.phase === 'result'));
-    $('startBtn').textContent = g.phase === 'result' ? '▶ 한 판 더' : '▶ 시작';
+    const humans = g.players.filter((p) => p.connected && !p.bot).length;
+    $('startBtn').textContent = g.phase === 'result' ? '▶ 한 판 더' : humans === 1 ? '▶ NPC와 시작' : '▶ 시작';
     const coolA = me.coolA != null ? me.coolA : ((me.dashIn || 0) / 1800);
     const coolB = me.coolB != null ? me.coolB : 0;
     $('coolA').style.height = `${Math.max(0, Math.min(100, coolA * 100))}%`;
     $('coolB').style.height = `${Math.max(0, Math.min(100, coolB * 100))}%`;
   }
   function onFx(m) {
+    if (m.fx === 'story') { buzz([30, 35, 50]); return; }
+    if (m.fx === 'chapterClear') { buzz([40, 30, 40, 30, 90]); return; }
     const isMe = m.player === myId;
     const isByMe = m.by === myId && !isMe;
     if (!isMe && !isByMe) return;
     if (isMe) {
-      if (m.fx === 'eat') buzz((m.pts >= 3 || m.grow >= 3) ? [30, 20, 60] : 25);
+      if (m.fx === 'eat' || m.fx === 'collect') buzz((m.pts >= 3 || m.grow >= 3) ? [30, 20, 60] : 25);
       else if (m.fx === 'caught') buzz([250, 80, 250]);
       else if (m.fx === 'bark') buzz([60, 40, 60, 40, 60]);
       else if (m.fx === 'spill') buzz(80);
-      else if (m.fx === 'fire') buzz(20);
+      else if (m.fx === 'fire' || m.fx === 'shoot') buzz(20);
+      else if (m.fx === 'slash' || m.fx === 'smoke') buzz(24);
+      else if (m.fx === 'dash') buzz([20, 25, 25]);
+      else if (m.fx === 'blast') buzz([45, 30, 70]);
       else if (m.fx === 'mine') buzz([20, 30, 20]);
-      else if (m.fx === 'hit') buzz([90, 40, 90]);
-      else if (m.fx === 'kill' || m.fx === 'die') buzz([220, 60, 220]);
+      else if (m.fx === 'hit' || m.fx === 'hurt') buzz([90, 40, 90]);
+      else if (m.fx === 'kill' || m.fx === 'die' || m.fx === 'playerDown') buzz([220, 60, 220]);
       else if (m.fx === 'repair') buzz([30, 30, 50]);
       else if (m.fx === 'spawn') buzz([25, 35, 25]);
       else if (m.fx === 'spit') buzz(25);
@@ -356,7 +388,7 @@
       else if (m.fx === 'fall' || m.fx === 'splash') buzz([160, 60, 160]);
     } else if (isByMe) {
       if (m.fx === 'hit' || m.fx === 'stun') buzz(35);
-      else if (m.fx === 'kill' || m.fx === 'die' || m.fx === 'fall' || m.fx === 'splash') buzz([40, 30, 90]);
+      else if (m.fx === 'kill' || m.fx === 'die' || m.fx === 'fall' || m.fx === 'splash' || m.fx === 'enemyDie') buzz([40, 30, 90]);
     }
   }
 

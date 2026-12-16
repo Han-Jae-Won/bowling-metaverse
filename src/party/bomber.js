@@ -12,7 +12,7 @@ const R = W.RULES;
 class BomberGame extends PartyGame {
   static get kind() { return 'bomber'; }
   static get title() { return '3D 보드 폭탄 대전'; }
-  static get tickMs() { return 50; }
+  static get tickMs() { return 33; }
   static get buttons() { return { A: '폭탄', B: '킥' }; }
   static get defaultName() { return '폭파범'; }
 

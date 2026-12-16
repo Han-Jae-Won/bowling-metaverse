@@ -727,7 +727,7 @@ function loop() {
   clock.update();
   const dt = Math.min(0.05, clock.getDelta());
   const t = clock.getElapsed();
-  const alpha = Math.min(1, (performance.now() - snapT) / 50);
+  const alpha = Math.min(1, (performance.now() - snapT) / 33);
   const lobby = !game || game.phase === 'lobby';
 
   for (const sn of snakes.values()) {

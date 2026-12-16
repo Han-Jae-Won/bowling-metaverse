@@ -16,7 +16,7 @@ const STEP = 0.2; // 포탄 이동 판정 간격(m)
 class TankGame extends PartyGame {
   static get kind() { return 'tank'; }
   static get title() { return '강철 포격전'; }
-  static get tickMs() { return 50; }
+  static get tickMs() { return 33; }
   static get buttons() { return { A: '발사', B: '지뢰' }; }
   static get defaultName() { return '탱크'; }
 
@@ -56,6 +56,10 @@ class TankGame extends PartyGame {
   }
 
   onStart(now) {
+    if (this.cards.length === 1) {
+      this.addBot('🤖 탱크1');
+      this.addBot('🤖 탱크2');
+    }
     for (const c of this.cards) { c.alive = false; }
     for (const c of this.cards) this.spawnAt(c, now, true);
     this.lastTick = now;
@@ -114,11 +118,51 @@ class TankGame extends PartyGame {
     return null;
   }
 
+  stepBots(now) {
+    for (const c of this.cards) {
+      if (!c.bot || !c.alive) continue;
+      // 체력이 1이고 수리 키트가 있으면 키트로 이동
+      let target = null, td = Infinity, isKit = false;
+      if (c.hp <= 1 && this.kits.length) {
+        for (const k of this.kits) {
+          const d = Math.hypot(k.x - c.x, k.z - c.z);
+          if (d < td) { td = d; target = k; isKit = true; }
+        }
+      }
+      if (!target) {
+        for (const o of this.cards) {
+          if (o === c || !o.alive) continue;
+          const d = Math.hypot(o.x - c.x, o.z - c.z);
+          if (d < td) { td = d; target = o; }
+        }
+      }
+      if (!target) { c.in = { x: 0, y: 0 }; continue; }
+
+      const dx = target.x - c.x, dz = target.z - c.z;
+      const aimAngle = Math.atan2(dx, dz);
+      // 너무 가까우면 옆으로 선회, 장애물에 막히면 우회
+      let moveAngle = aimAngle;
+      if (!isKit && td < 5.5) moveAngle = aimAngle + (c.clientId.endsWith('2__') ? 1.1 : -1.1);
+      if (this.solidAt(c.x + Math.sin(moveAngle) * 1.5, c.z + Math.cos(moveAngle) * 1.5, R.TANK_R * 0.7)) {
+        moveAngle += 1.25;
+      }
+      c.in = { x: Math.sin(moveAngle), y: -Math.cos(moveAngle) };
+
+      if (!isKit && td < 16) {
+        const diff = Math.abs(wrap(aimAngle - c.h));
+        if (diff < 0.22 && now >= c.fireReady) this.fire(c, now);
+        if (td < 4.5 && now >= c.mineReady && this.random() < 0.08) this.layMine(c, now);
+      }
+    }
+  }
+
   onTick(now) {
     const dt = Math.min(0.1, (now - (this.lastTick || now)) / 1000);
     this.lastTick = now;
     if (dt <= 0) return;
     const alive = this.crateAlive;
+
+    this.stepBots(now);
 
     // 부활, 상자 다시 생기기
     for (const c of this.cards) if (!c.alive && c.connected && now >= c.respawnAt) { this.spawnAt(c, now); this.emit({ type: 'fx', fx: 'spawn', player: c.clientId, x: r2(c.x), z: r2(c.z) }); }
@@ -141,7 +185,7 @@ class TankGame extends PartyGame {
         c.h = wrap(c.h + turn);
         want = R.SPEED * Math.max(0, Math.cos(wrap(target - c.h))) ** 2;
       }
-      c.v += (want - c.v) * Math.min(1, dt * 7);
+      c.v += (want - c.v) * Math.min(1, dt * 12);
       const p = W.resolve(c.x + Math.sin(c.h) * c.v * dt, c.z + Math.cos(c.h) * c.v * dt, R.TANK_R, alive);
       c.x = p.x; c.z = p.z;
     }

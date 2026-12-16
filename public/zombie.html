@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>새벽 4시 편의점 사수</title>
+  <link rel="stylesheet" href="raccoon.css" />
+  <link rel="stylesheet" href="story.css" />
+</head>
+<body class="story zombie">
+  <canvas id="cv"></canvas>
+  <div id="labels" class="labels"></div>
+  <div id="lobby" class="lobby">
+    <div class="title">
+      <div class="kicker">3장 스토리 3D 좀비 서바이벌</div>
+      <h1>새벽 4시 편의점 사수</h1>
+      <p>정전된 밤거리에서 구조 신호탄을 모아 헬기를 부르고 거대 타이탄 좀비를 격파하세요!<br />
+        <b class="a">A</b> 3발 산탄총 · <b class="b">B</b> 섬광 수류탄. 1인 시 알바생 NPC와 협동 생존!</p>
+      <ul class="foods"><li>🧟 1장 정전 교차로</li><li>🚨 2장 신호탄 확보</li><li>👹 3장 타이탄 보스전</li></ul>
+    </div>
+    <div class="join">
+      <img id="qr" alt="QR" />
+      <div>
+        <div class="muted">휴대폰으로 QR을 찍거나 방 코드 입력</div>
+        <div id="roomCode" class="code">····</div>
+        <a id="ctrlLink" class="link" target="_blank"></a>
+        <div id="lobbyPlayers" class="lp"></div>
+        <button id="startBtn" class="start">▶ 시작</button>
+      </div>
+    </div>
+  </div>
+  <div id="hud" class="hud hidden"><div id="timer" class="timer">3:00</div><ol id="board" class="board"></ol><div class="roomtag">방 <b id="roomTag"></b></div></div>
+  <div id="banner" class="banner hidden"></div>
+  <div id="count" class="count hidden"></div>
+  <div id="result" class="result hidden"></div>
+  <div class="corner"><button id="soundBtn" title="소리">🔇</button><button id="newGame" title="대기실로">↺</button><a id="exitGame" href="/" title="게임 나가기">⌂</a></div>
+  <div id="glError" class="gl-error hidden">이 브라우저에서 3D(WebGL)를 쓸 수 없어요.</div>
+  <script type="importmap">{ "imports": { "three": "/vendor/three.module.js", "three/addons/": "/vendor/jsm/" } }</script>
+  <script src="net.js"></script>
+  <script type="module" src="zombie.js"></script>
+</body>
+</html>

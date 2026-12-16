@@ -239,16 +239,16 @@ class YutGame extends PartyGame {
 
     if (msg.type === 'pad' && this.stage === 'select') {
       const x = Number(msg.x) || 0, y = Number(msg.y) || 0;
-      if (Math.hypot(x, y) > 0.5 && (!c._padHeld)) {
+      if (Math.hypot(x, y) > 0.3 && (!c._padHeld)) {
         c._padHeld = true;
         const groups = this.movableGroups(clientId, this.rolls[0]);
         if (groups.length > 1) {
-          const dir = (x > 0.3 || y < -0.3) ? 1 : -1;
+          const dir = (x > 0.2 || y < -0.2) ? 1 : -1;
           this.selectedGroup = (this.selectedGroup + dir + groups.length) % groups.length;
           this.emit({ type: 'fx', fx: 'select', player: clientId });
           this.dirty = true;
         }
-      } else if (Math.hypot(x, y) < 0.25) {
+      } else if (Math.hypot(x, y) < 0.15) {
         c._padHeld = false;
       }
       return;
@@ -294,11 +294,19 @@ class YutGame extends PartyGame {
     }
   }
 
-  onLeave(c) {
-    const cur = this.currentOwner();
-    if (this.phase === 'play' && cur && cur.id === c.clientId) {
-      this.advanceTurn(this.now());
+  onLeave(c, voluntary) {
+    if (this.phase !== 'play') return;
+    const i = this.roster.findIndex((r) => r.id === c.clientId);
+    if (i < 0) return;
+    if (voluntary) {
+      this.pieces = this.pieces.filter((p) => p.owner !== c.clientId);
+      this.roster.splice(i, 1);
+      if (!this.roster.length) return;
+      if (i < this.turnIdx) this.turnIdx--;
+      else if (i === this.turnIdx) { this.turnIdx %= this.roster.length; this.beginTurn(this.now()); }
+      return;
     }
+    if (i === this.turnIdx) this.advanceTurn(this.now());
   }
 
   onTimeUp() {
@@ -350,7 +358,10 @@ class YutGame extends PartyGame {
       : [];
     const sel = groups.length ? groups[this.selectedGroup % groups.length] : null;
     return {
-      roster: this.roster,
+      roster: this.roster.map((r) => ({
+        ...r,
+        score: this.pieces.filter((p) => p.owner === r.id && p.pos === W.GOAL).length,
+      })),
       turnOwner: cur ? cur.id : null,
       turnName: cur ? cur.name : '',
       stage: this.stage,

@@ -281,5 +281,33 @@ test('서버: 컨트롤러가 leave 메시지로 방에서 나가면 left 응답
   const filtered = JSON.parse((await get(srv.httpPort, '/api/rooms?game=alggagi')).body).rooms;
   assert.equal(filtered.length, 0);
 
-  for (const c of [viewer, phone]) c.ws.close();
+  // 방장(뷰어)이 나가면 컨트롤러에게 room-closed를 알리고 방 목록에서도 즉시 사라진다
+  const phone2 = client(srv.httpPort);
+  await phone2.open();
+  phone2.send({ type: 'hello', role: 'controller', room: w.room, name: '참가자2' });
+  await phone2.next((m) => m.type === 'welcome');
+
+  viewer.send({ type: 'leave' });
+  assert.equal((await viewer.next((m) => m.type === 'left')).room, w.room);
+  assert.equal((await phone2.next((m) => m.type === 'error')).code, 'room-closed');
+  const afterClose = JSON.parse((await get(srv.httpPort, '/api/rooms')).body).rooms;
+  assert.equal(afterClose.length, 0, '방장 퇴장 후 열린 방 즉시 제거');
+
+  for (const c of [viewer, phone, phone2]) c.ws.close();
+});
+
+test('1인 플레이 시 너구리·탱크·뱀 모두 NPC가 자동 투입되고, 플레이어가 나가면 대기실로 복귀한다', () => {
+  for (const kind of ['raccoon', 'tank', 'snake']) {
+    const ctx = make(kind, 0.45);
+    const { g } = ctx;
+    g.join('p1', '솔로');
+    startPlay(ctx);
+    const bots = g.cards.filter((c) => c.bot);
+    assert.equal(bots.length, 2, `${kind} NPC 2명 투입`);
+    ctx.run(500, 50);
+    // 사람 플레이어가 자발적으로 나가면 NPC만 남지 않고 대기실로 복귀
+    g.leave('p1', true);
+    assert.equal(g.phase, 'lobby', `${kind} 사람 퇴장 시 대기실 복귀`);
+    assert.equal(g.cards.length, 0, `${kind} NPC 정리`);
+  }
 });

@@ -14,7 +14,7 @@ const FISH_TYPES = Object.keys(W.FISH);
 class IceGame extends PartyGame {
   static get kind() { return 'ice'; }
   static get title() { return '3D 빙산 얼음 깨기'; }
-  static get tickMs() { return 50; }
+  static get tickMs() { return 33; }
   static get buttons() { return { A: '점프', B: '얼음 깨기' }; }
   static get defaultName() { return '펭귄'; }
 

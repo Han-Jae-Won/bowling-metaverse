@@ -18,7 +18,7 @@ const FOOD_TYPES = Object.keys(W.FOODS).filter((k) => W.FOODS[k].w > 0);
 class SnakeGame extends PartyGame {
   static get kind() { return 'snake'; }
   static get title() { return '뱀 대결'; }
-  static get tickMs() { return 50; }
+  static get tickMs() { return 33; }
   static get buttons() { return { A: '빨리', B: '독' }; }
   static get defaultName() { return '뱀'; }
 
@@ -62,6 +62,10 @@ class SnakeGame extends PartyGame {
   }
 
   onStart(now) {
+    if (this.cards.length === 1) {
+      this.addBot('🤖 뱀1');
+      this.addBot('🤖 뱀2');
+    }
     for (const c of this.cards) c.alive = false;
     for (const c of this.cards) this.spawnSnake(c, now);
     for (let i = 0; i < 22; i++) this.spawnFood();
@@ -116,10 +120,61 @@ class SnakeGame extends PartyGame {
     this.dirty = true;
   }
 
+  stepBots(now) {
+    const dangerAt = (c, x, z) => {
+      if (W.hitsWall(x, z, R.HEAD_R + 0.55)) return true;
+      for (const o of this.cards) {
+        if (o === c || !o.alive || now < o.ghostUntil) continue;
+        for (let i = 0; i < o.seg.length; i += 2) {
+          if (Math.hypot(o.seg[i].x - x, o.seg[i].z - z) < 0.9) return true;
+        }
+      }
+      return false;
+    };
+
+    for (const c of this.cards) {
+      if (!c.bot || !c.alive || !c.seg.length || now < c.stunUntil) continue;
+      const hd = c.seg[0];
+      // 앞쪽 2.0m 위험 확인
+      let goalAngle = c.h;
+      const aheadDanger = dangerAt(c, hd.x + Math.sin(c.h) * 2.0, hd.z + Math.cos(c.h) * 2.0);
+      if (aheadDanger) {
+        // 안전한 방향 탐색
+        let safeAngle = Math.atan2(-hd.x, -hd.z);
+        for (let k = 1; k <= 8; k++) {
+          const a = c.h + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 5);
+          if (!dangerAt(c, hd.x + Math.sin(a) * 2.2, hd.z + Math.cos(a) * 2.2)) { safeAngle = a; break; }
+        }
+        goalAngle = safeAngle;
+      } else {
+        // 가장 가치 좋은 먹이 추적
+        let best = null, bs = -1;
+        for (const f of this.foods) {
+          const d = Math.hypot(f.x - hd.x, f.z - hd.z);
+          const sc = W.FOODS[f.t].grow / (d + 1);
+          if (sc > bs) { bs = sc; best = f; }
+        }
+        if (best) goalAngle = Math.atan2(best.x - hd.x, best.z - hd.z);
+        // 앞쪽 적에게 독 뱉기
+        if (now >= c.venomReady) {
+          const enemy = this.cards.find((o) => {
+            if (o === c || !o.alive || !o.seg.length) return false;
+            const dx = o.seg[0].x - hd.x, dz = o.seg[0].z - hd.z, d = Math.hypot(dx, dz);
+            return d < 5.5 && Math.abs(wrap(Math.atan2(dx, dz) - c.h)) < 0.25;
+          });
+          if (enemy) this.input(c.clientId, { type: 'button', b: 'B' });
+        }
+      }
+      c.in = { x: Math.sin(goalAngle), y: -Math.cos(goalAngle) };
+    }
+  }
+
   onTick(now) {
     const dt = Math.min(0.1, (now - (this.lastTick || now)) / 1000);
     this.lastTick = now;
     if (dt <= 0) return;
+
+    this.stepBots(now);
 
     for (const c of this.cards) if (!c.alive && c.connected && now >= c.respawnAt) { this.spawnSnake(c, now); this.emit({ type: 'fx', fx: 'spawn', player: c.clientId, x: r2(c.seg[0].x), z: r2(c.seg[0].z) }); }
 

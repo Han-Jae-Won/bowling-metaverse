@@ -242,9 +242,19 @@ class MonopolyGame extends PartyGame {
     }
   }
 
-  onLeave(c) {
-    const r = this.cur();
-    if (this.phase === 'play' && r && r.id === c.clientId) this.advanceTurn(this.now());
+  onLeave(c, voluntary) {
+    if (this.phase !== 'play') return;
+    const i = this.roster.findIndex((r) => r.id === c.clientId);
+    if (i < 0) return;
+    if (voluntary) {
+      this.owners.forEach((ow, k) => { if (ow.owner === c.clientId) this.owners[k] = { owner: null, level: 0 }; });
+      this.roster.splice(i, 1);
+      if (!this.roster.length) return;
+      if (i < this.turnIdx) this.turnIdx--;
+      else if (i === this.turnIdx) { this.turnIdx %= this.roster.length; this.beginTurn(this.now()); }
+      return;
+    }
+    if (i === this.turnIdx) this.advanceTurn(this.now());
   }
 
   onTimeUp() {
@@ -280,7 +290,7 @@ class MonopolyGame extends PartyGame {
     const r = this.cur();
     return {
       round: this.round,
-      roster: this.roster,
+      roster: this.roster.map((o) => ({ ...o, score: this.netWorth(o) })),
       owners: this.owners,
       turnOwner: r ? r.id : null,
       turnName: r ? r.name : '',

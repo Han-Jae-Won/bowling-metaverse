@@ -51,7 +51,7 @@ export function createRenderer({ canvas, glError = $('glError'), low = false, ex
     if (glError) glError.classList.remove('hidden');
     throw e;
   }
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, low ? 1 : 1.75));
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, low ? 1 : 1.5));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = exposure;
@@ -295,7 +295,28 @@ export function createViewerSession({
     if (!isKb && kbNet) leaveKeyboard();
   }
 
-  function joinKeyboard(name) {
+  // 로비에 '🤖 NPC와 혼자 하기' 버튼 추가 (참가자 0~1명일 때 바로 NPC 대전 시작)
+  let npcStartBtn = null;
+  if ($('startBtn') && $('startBtn').parentNode) {
+    npcStartBtn = document.createElement('button');
+    npcStartBtn.id = 'npcStartBtn';
+    npcStartBtn.type = 'button';
+    npcStartBtn.className = 'start npc-start';
+    npcStartBtn.textContent = '🤖 NPC와 혼자 하기';
+    $('startBtn').insertAdjacentElement('afterend', npcStartBtn);
+    npcStartBtn.onclick = () => {
+      if (!myRoom) return;
+      const humans = currentGame ? currentGame.players.filter((p) => p.connected && !p.bot) : [];
+      if (humans.length >= 1) {
+        net.send({ type: 'start' });
+      } else {
+        setInputChoice('keyboard');
+        joinKeyboard(kbNameInput ? kbNameInput.value : kbName, true);
+      }
+    };
+  }
+
+  function joinKeyboard(name, autoStart = false) {
     if (!myRoom || kbNet) return;
     const clean = (name || '').trim();
     if (clean) localStorage.setItem('bowl.name', clean);
@@ -305,8 +326,10 @@ export function createViewerSession({
       room: myRoom,
       name: clean,
       onMessage: (m) => {
-        if (m.type === 'welcome') { kbId = m.id; kbName = m.name; paintKbHud(m.game); }
-        else if (m.type === 'game') paintKbHud(m.game);
+        if (m.type === 'welcome') {
+          kbId = m.id; kbName = m.name; paintKbHud(m.game);
+          if (autoStart) { autoStart = false; kbNet.send({ type: 'start' }); }
+        } else if (m.type === 'game') paintKbHud(m.game);
         else if (m.type === 'error') banner(esc(m.message));
       },
     });
@@ -316,14 +339,12 @@ export function createViewerSession({
 
   function leaveKeyboard() {
     kbKeys.clear();
-    if (kbNet) {
-      kbNet.send({ type: 'leave' });
-      kbNet.close();
-      kbNet = null;
-    }
+    const curKb = kbNet;
+    kbNet = null;
     kbId = null;
     kbHud.classList.add('hidden');
     syncKbButtons();
+    return curKb ? curKb.leaveAndClose(250) : Promise.resolve();
   }
 
   function syncKbButtons() {
@@ -362,6 +383,12 @@ export function createViewerSession({
     kbNet.send({ type: 'pad', x: Math.sign(x), y: Math.sign(y) });
   }
   addEventListener('keydown', (e) => {
+    if (e.code === 'Escape' && currentGame && (currentGame.phase === 'play' || currentGame.phase === 'countdown')) {
+      exitModal.classList.toggle('hidden');
+      e.preventDefault();
+      return;
+    }
+    if (!exitModal.classList.contains('hidden')) return;
     if (!kbNet || e.target.tagName === 'INPUT' || e.repeat) return;
     if (KB_DIR[e.code]) { kbKeys.add(e.code); sendKbPad(); e.preventDefault(); }
     else if (e.code === 'KeyJ' || e.code === 'Space' || e.code === 'Enter') { kbNet.send({ type: 'button', b: 'A' }); e.preventDefault(); }
@@ -385,10 +412,8 @@ export function createViewerSession({
           return `<button type="button" class="or-item" data-room="${esc(r.code)}">방 ${esc(r.code)} · ${st} · ${r.players}명</button>`;
         }).join('');
         list.querySelectorAll('.or-item').forEach((btn) => {
-          btn.onclick = () => {
-            leaveKeyboard();
-            net.send({ type: 'leave' });
-            net.close();
+          btn.onclick = async () => {
+            await Promise.all([leaveKeyboard(), net.leaveAndClose(250)]);
             location.href = `${gameKind}.html?room=${encodeURIComponent(btn.dataset.room)}`;
           };
         });
@@ -397,43 +422,100 @@ export function createViewerSession({
   }
   setInterval(refreshOpenRooms, 4000);
 
-  function exitToHome(e) {
+  // 페이지 내 나가기/대기실 확인 모달 (window.confirm 차단 문제 해결)
+  const exitModal = document.createElement('div');
+  exitModal.className = 'exit-modal hidden';
+  exitModal.innerHTML = `<div class="box"><h3>게임을 나갈까요?</h3><p>대기실로 돌아가거나 게임 목록으로 나갈 수 있어요.</p><div class="acts"><button type="button" class="cancel">계속 하기</button><button type="button" class="lobby-btn">↺ 대기실로</button><button type="button" class="leave-btn">⌂ 게임 나가기</button></div></div>`;
+  document.body.appendChild(exitModal);
+  exitModal.querySelector('.cancel').onclick = () => exitModal.classList.add('hidden');
+  exitModal.querySelector('.lobby-btn').onclick = () => {
+    exitModal.classList.add('hidden');
+    net.send({ type: 'newGame' });
+  };
+  exitModal.querySelector('.leave-btn').onclick = () => {
+    exitModal.classList.add('hidden');
+    performExitToHome();
+  };
+
+  let exiting = false;
+  async function performExitToHome() {
+    if (exiting) return;
+    exiting = true;
+    await Promise.all([leaveKeyboard(), net.leaveAndClose(250)]);
+    location.replace('/');
+  }
+
+  // 휴대폰 뒤로가기/탭 닫기 시 소켓을 즉시 정리해 빈 방이 남지 않도록 처리
+  addEventListener('pagehide', () => {
+    if (kbNet) { kbNet.send({ type: 'leave' }); kbNet.close(); kbNet = null; }
+    if (net && !exiting) { net.close(); }
+  });
+
+  function exitToHome(e, force = false) {
     if (e) e.preventDefault();
     const inPlay = currentGame && (currentGame.phase === 'play' || currentGame.phase === 'countdown');
-    if (inPlay && !confirm('진행 중인 게임을 나가고 게임 목록으로 돌아갈까요?')) return;
-    leaveKeyboard();
-    net.send({ type: 'leave' });
-    net.close();
-    location.href = '/';
+    if (!force && inPlay) {
+      exitModal.classList.remove('hidden');
+      return;
+    }
+    performExitToHome();
   }
 
   $('startBtn').addEventListener('click', () => net.send({ type: 'start' }));
   $('newGame').addEventListener('click', () => {
-    if (!currentGame || currentGame.phase !== 'play' || confirm('대기실로 돌아갈까요?')) net.send({ type: 'newGame' });
+    const inPlay = currentGame && (currentGame.phase === 'play' || currentGame.phase === 'countdown');
+    if (inPlay) exitModal.classList.remove('hidden');
+    else net.send({ type: 'newGame' });
   });
-  if ($('exitGame')) $('exitGame').addEventListener('click', exitToHome);
+  if ($('exitGame')) {
+    $('exitGame').textContent = '⌂ 나가기';
+    $('exitGame').addEventListener('click', (e) => exitToHome(e));
+  }
+
+  let lastResultHtml = '';
 
   function renderUI(g) {
     const lobby = g.phase === 'lobby';
     $('lobby').classList.toggle('hidden', !lobby);
     $('hud').classList.toggle('hidden', lobby);
     if (feed) feed.classList.toggle('hidden', lobby);
-    const conn = g.players.filter((p) => p.connected);
-    $('lobbyPlayers').innerHTML = conn.length
-      ? conn.map((p) => `<span><i style="background:${colorOf.get(p.id) || '#888'}"></i>${esc(p.name)}</span>`).join('')
-      : '<span>아직 아무도 없어요</span>';
-    $('startBtn').disabled = !conn.length;
-    const ranked = g.players.slice().sort((a, b) => a.place - b.place);
+    const humans = g.players.filter((p) => p.connected && !p.bot);
+    $('lobbyPlayers').innerHTML = humans.length
+      ? humans.map((p) => `<span><i style="background:${colorOf.get(p.id) || '#888'}"></i>${esc(p.name)}</span>`).join('')
+      : '<span>참가자 대기 중 (혼자서도 NPC와 바로 시작 가능!)</span>';
+    $('startBtn').disabled = !humans.length;
+    $('startBtn').textContent = humans.length === 1 ? '▶ NPC와 시작' : '▶ 시작';
+    if (npcStartBtn) npcStartBtn.classList.toggle('hidden', humans.length >= 2);
+
+    // 플레이어 + 별도 AI(bots/roster) 통합 점수판
+    const existingIds = new Set(g.players.map((p) => p.id));
+    const extraBots = [];
+    for (const b of g.bots || []) {
+      if (!existingIds.has(b.id)) extraBots.push({ ...b, connected: true, bot: true, score: b.score || 0 });
+    }
+    for (const r of g.roster || []) {
+      if (r.ai && !existingIds.has(r.id)) extraBots.push({ ...r, connected: true, bot: true, score: r.score || 0 });
+    }
+    const ranked = extraBots.length
+      ? [...g.players, ...extraBots].sort((a, b) => (b.score || 0) - (a.score || 0))
+      : g.players.slice().sort((a, b) => a.place - b.place);
+
     $('board').innerHTML = ranked
       .map((p) => `<li style="${p.connected ? '' : 'opacity:.4'}"><i style="background:${colorOf.get(p.id || p.name) || '#888'}"></i><span>${esc(p.name)}</span><b>${p.score}</b></li>`)
       .join('');
     if (g.phase === 'result') {
       $('result').classList.remove('hidden');
-      $('result').innerHTML = `<h2>🏆 ${esc(ranked[0] ? ranked[0].name : '')}</h2><ol>${ranked.map((p) => `<li>${esc(p.name)} <b>${formatResult(p)}</b></li>`).join('')}</ol><div class="result-actions"><button class="start" id="again">▶ 한 판 더</button><button class="sub" id="toLobby">↺ 대기실로</button><button class="sub exit" id="exitResult">나가기</button></div>`;
-      $('again').onclick = () => net.send({ type: 'start' });
-      $('toLobby').onclick = () => net.send({ type: 'newGame' });
-      $('exitResult').onclick = () => exitToHome();
+      const headline = g.message || `🏆 ${ranked[0] ? ranked[0].name : ''}`;
+      const html = `<h2>${esc(headline)}</h2><ol>${ranked.map((p) => `<li>${esc(p.name)} <b>${formatResult(p)}</b></li>`).join('')}</ol><div class="result-actions"><button class="start" id="again">▶ 한 판 더</button><button class="sub" id="toLobby">↺ 대기실로</button><button class="sub exit" id="exitResult">나가기</button></div>`;
+      if (html !== lastResultHtml) {
+        lastResultHtml = html;
+        $('result').innerHTML = html;
+        $('again').onclick = () => net.send({ type: 'start' });
+        $('toLobby').onclick = () => net.send({ type: 'newGame' });
+        $('exitResult').onclick = () => exitToHome(null, true);
+      }
     } else {
+      lastResultHtml = '';
       $('result').classList.add('hidden');
     }
   }

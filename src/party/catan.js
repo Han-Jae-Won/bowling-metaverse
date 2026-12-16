@@ -170,7 +170,7 @@ class CatanGame extends PartyGame {
 
     if (msg.type === 'pad' && this.stage === 'build') {
       const x = Number(msg.x) || 0, y = Number(msg.y) || 0;
-      if (Math.hypot(x, y) > 0.5 && !c._held) {
+      if (Math.hypot(x, y) > 0.3 && !c._held) {
         c._held = true;
         const opts = this.buildOptions(r);
         if (opts.length > 1) {
@@ -178,7 +178,7 @@ class CatanGame extends PartyGame {
           this.emit({ type: 'fx', fx: 'select', player: clientId });
           this.dirty = true;
         }
-      } else if (Math.hypot(x, y) < 0.25) c._held = false;
+      } else if (Math.hypot(x, y) < 0.15) c._held = false;
       return;
     }
 
@@ -214,9 +214,19 @@ class CatanGame extends PartyGame {
     }
   }
 
-  onLeave(c) {
-    const r = this.cur();
-    if (this.phase === 'play' && r && r.id === c.clientId) this.advanceTurn(this.now());
+  onLeave(c, voluntary) {
+    if (this.phase !== 'play') return;
+    const i = this.roster.findIndex((r) => r.id === c.clientId);
+    if (i < 0) return;
+    if (voluntary) {
+      this.claims.forEach((cl, k) => { if (cl.owner === c.clientId) this.claims[k] = { owner: null, level: 0 }; });
+      this.roster.splice(i, 1);
+      if (!this.roster.length) return;
+      if (i < this.turnIdx) this.turnIdx--;
+      else if (i === this.turnIdx) { this.turnIdx %= this.roster.length; this.beginTurn(this.now()); }
+      return;
+    }
+    if (i === this.turnIdx) this.advanceTurn(this.now());
   }
 
   onTimeUp() {
@@ -250,7 +260,7 @@ class CatanGame extends PartyGame {
     const opts = r && this.stage === 'build' ? this.buildOptions(r) : [];
     const sel = opts.length ? opts[this.selIdx % opts.length] : null;
     return {
-      roster: this.roster,
+      roster: this.roster.map((o) => ({ ...o, score: o.pts })),
       claims: this.claims,
       turnOwner: r ? r.id : null,
       turnName: r ? r.name : '',

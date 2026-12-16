@@ -140,9 +140,18 @@ class TowerGame extends PartyGame {
     if (this.stage === 'roll' && now >= this.turnEndsAt) this.rollDie(now);
   }
 
-  onLeave(c) {
-    const r = this.cur();
-    if (this.phase === 'play' && r && r.id === c.clientId) this.advanceTurn(this.now());
+  onLeave(c, voluntary) {
+    if (this.phase !== 'play') return;
+    const i = this.roster.findIndex((r) => r.id === c.clientId);
+    if (i < 0) return;
+    if (voluntary) {
+      this.roster.splice(i, 1);
+      if (!this.roster.length) return;
+      if (i < this.turnIdx) this.turnIdx--;
+      else if (i === this.turnIdx) { this.turnIdx %= this.roster.length; this.beginTurn(this.now()); }
+      return;
+    }
+    if (i === this.turnIdx) this.advanceTurn(this.now());
   }
 
   onTimeUp() {
@@ -168,7 +177,10 @@ class TowerGame extends PartyGame {
   }
   snapshotExtra() {
     const r = this.cur();
-    return { roster: this.roster, turnOwner: r ? r.id : null, turnName: r ? r.name : '', stage: this.stage, die: this.die };
+    return {
+      roster: this.roster.map((o) => ({ ...o, score: o.pos })),
+      turnOwner: r ? r.id : null, turnName: r ? r.name : '', stage: this.stage, die: this.die,
+    };
   }
 }
 

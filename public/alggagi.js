@@ -321,7 +321,7 @@ function loop() {
   clock.update();
   const dt = Math.min(0.05, clock.getDelta());
   const t = clock.getElapsed();
-  const kPos = 1 - Math.exp(-dt * 20);
+  const kPos = 1 - Math.exp(-dt * 28);
 
   for (const obj of stoneMap.values()) {
     if (obj.alive) {
@@ -347,7 +347,7 @@ function loop() {
     selRing.visible = true;
     selRing.position.set(selObj.x, 0.03, selObj.z);
     selRing.scale.setScalar(1 + Math.sin(t * 7) * 0.07);
-    smoothAim = angLerp(smoothAim, game.aim || 0, 1 - Math.exp(-dt * 18));
+    smoothAim = angLerp(smoothAim, game.aim || 0, 1 - Math.exp(-dt * 32));
     aimGroup.visible = true;
     aimGroup.position.set(selObj.x, 0, selObj.z);
     aimGroup.rotation.y = smoothAim;

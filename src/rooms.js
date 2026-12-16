@@ -27,7 +27,7 @@ const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // 헷갈리는 글자(0,O
 const CODE_RE = /^[A-Z0-9]{4}$/;
 const MAX_PLAYERS = 12;
 const MAX_ROOMS = 200;
-const MAX_MSG_PER_SEC = 100;
+const MAX_MSG_PER_SEC = 180;
 const DEFAULT_KIND = 'raccoon';
 const KINDS = Object.keys(PARTY);
 const TICK_MS = 100;
@@ -127,6 +127,7 @@ class RoomManager {
   }
 
   connect(ws) {
+    if (ws._socket && typeof ws._socket.setNoDelay === 'function') ws._socket.setNoDelay(true);
     const client = new Client(ws, `p${this.nextId++}`);
     this.clients.add(client);
     const limit = this.opts.maxMsgPerSec || MAX_MSG_PER_SEC;
@@ -163,9 +164,12 @@ class RoomManager {
       case 'leave':
         return this.leave(client, { voluntary: true });
       case 'pad':
-      case 'button':
+      case 'button': {
         if (client.role !== 'controller') return client.error('bad-role', '컨트롤러만 보낼 수 있어요');
-        return game.input(client.id, msg);
+        game.input(client.id, msg);
+        if (game.dirty) { game.dirty = false; room.broadcastGame(); }
+        return;
+      }
       default:
         return client.error('unknown', `모르는 메시지: ${msg.type}`);
     }
@@ -212,12 +216,21 @@ class RoomManager {
     const room = client.room;
     if (!room) return;
     const code = room.code;
+    const prevRole = client.role;
     room.players.delete(client.id);
     room.viewers.delete(client);
-    if (client.role === 'controller') room.game.leave(client.id, voluntary);
+    if (prevRole === 'controller') room.game.leave(client.id, voluntary);
     client.room = null;
     client.role = null;
     if (voluntary) client.send({ type: 'left', room: code });
+    if (voluntary && prevRole === 'viewer' && room.viewers.size === 0 && room.players.size > 0) {
+      for (const p of room.players.values()) {
+        p.room = null;
+        p.role = null;
+        p.error('room-closed', '방장이 게임방을 닫았어요.');
+      }
+      room.players.clear();
+    }
     if (room.empty) { room.close(); this.rooms.delete(code); }
     else { room.broadcast(room.summary()); room.broadcastGame(); }
   }
@@ -238,6 +251,7 @@ class RoomManager {
   listRooms(kind = null) {
     const out = [];
     for (const r of this.rooms.values()) {
+      if (r.viewers.size === 0) continue;
       if (kind && r.kind !== kind) continue;
       out.push({
         code: r.code,

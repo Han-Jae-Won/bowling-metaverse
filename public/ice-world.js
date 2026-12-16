@@ -40,7 +40,7 @@
   const RULES = {
     DURATION_MS: 120000,
     SPEED: 4.5,
-    ACCEL: 11,            // 얼음 위라 살짝 미끄러운 가속
+    ACCEL: 22,            // 얼음 위라 살짝 미끄러운 가속
     PENGUIN_R: 0.36,
     JUMP_MS: 420,
     JUMP_SPEED: 7.4,

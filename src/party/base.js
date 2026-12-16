@@ -52,24 +52,34 @@ class PartyGame {
     if (idx < 0) return;
     const card = this.cards[idx];
     card.connected = false;
-    card.clientId = null;
     if (this.phase === 'lobby') {
+      card.clientId = null;
       this.cards.splice(idx, 1);
     } else if (voluntary && (this.phase === 'play' || this.phase === 'countdown')) {
-      this.onLeave(card);
+      this.onLeave(card, true);
+      card.clientId = null;
       this.cards.splice(idx, 1);
       if (this.active.length === 0) {
         this.newGame();
         return;
       }
     } else {
-      this.onLeave(card);
+      this.onLeave(card, false);
+      card.clientId = null;
     }
     this.dirty = true;
   }
 
   card(clientId) { return this.cards.find((c) => c.clientId === clientId && c.connected) || null; }
-  get active() { return this.cards.filter((c) => c.connected); }
+  get active() { return this.cards.filter((c) => c.connected && !c.bot); }
+
+  addBot(name) {
+    const id = `__npc${this.cards.length + 1}__`;
+    const card = { name, clientId: id, connected: true, bot: true, score: 0 };
+    this.resetCard(card);
+    this.cards.push(card);
+    return card;
+  }
 
   // ---------- 진행 ----------
   /** 시작할 수 없으면 이유(문자열) */
@@ -77,7 +87,7 @@ class PartyGame {
     if (this.phase === 'countdown' || this.phase === 'play') return '이미 게임 중이에요';
     const need = this.constructor.minPlayers;
     if (this.active.length < need) return need > 1 ? `${need}명 이상 있어야 시작할 수 있어요` : '휴대폰으로 한 명 이상 들어와야 시작할 수 있어요';
-    this.cards = this.cards.filter((c) => c.connected);
+    this.cards = this.cards.filter((c) => c.connected && !c.bot);
     for (const c of this.cards) { c.score = 0; this.resetCard(c); }
     if (this.phase === 'result') this.number++;
     this.phase = 'countdown';
@@ -91,7 +101,7 @@ class PartyGame {
 
   /** 새 게임: 대기실로 돌아간다 */
   newGame() {
-    this.cards = this.cards.filter((c) => c.connected);
+    this.cards = this.cards.filter((c) => c.connected && !c.bot);
     for (const c of this.cards) { c.score = 0; this.resetCard(c); }
     this.phase = 'lobby';
     this.countdownTo = null;
@@ -153,7 +163,7 @@ class PartyGame {
       pending: null,
       current: null,
       players: this.cards.map((c) => ({
-        id: c.clientId, name: c.name, connected: c.connected,
+        id: c.clientId, name: c.name, connected: c.connected, bot: !!c.bot,
         score: c.score, scoreText: this.scoreText(c), place: place.get(c),
         ...this.promptFor(c, place.get(c)),
         ...this.playerExtra(c),

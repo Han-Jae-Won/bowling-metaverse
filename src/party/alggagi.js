@@ -14,7 +14,7 @@ const AI_ID = '__ai__';
 class AlggagiGame extends PartyGame {
   static get kind() { return 'alggagi'; }
   static get title() { return '3D 원목 알까기'; }
-  static get tickMs() { return 50; }
+  static get tickMs() { return 33; }
   static get buttons() { return { A: '튕기기', B: '돌 바꾸기' }; }
   static get defaultName() { return '기사'; }
 
@@ -121,7 +121,7 @@ class AlggagiGame extends PartyGame {
       c.in = { x, y };
       // 현재 내 차례이고 조준 중이면 즉시 방향 반영(360도 아날로그/8방향 모두 지원)
       const cur = this.currentOwner();
-      if (this.phase === 'play' && cur && cur.id === clientId && (this.stage === 'aim' || this.stage === 'charge') && m > 0.2) {
+      if (this.phase === 'play' && cur && cur.id === clientId && (this.stage === 'aim' || this.stage === 'charge') && m > 0.12) {
         this.aim = Math.atan2(x, -y);
         this.dirty = true;
       }
@@ -327,10 +327,19 @@ class AlggagiGame extends PartyGame {
     }
   }
 
-  onLeave(c) {
-    // 턴 소유자가 나가면 바로 다음 턴
-    const cur = this.currentOwner();
-    if (this.phase === 'play' && cur && cur.id === c.clientId && (this.stage === 'aim' || this.stage === 'charge')) {
+  onLeave(c, voluntary) {
+    if (this.phase !== 'play') return;
+    const i = this.roster.findIndex((r) => r.id === c.clientId);
+    if (i < 0) return;
+    if (voluntary) {
+      for (const s of this.stones) if (s.owner === c.clientId) s.alive = false;
+      this.roster.splice(i, 1);
+      if (!this.roster.length) return;
+      if (i < this.turnIdx) this.turnIdx--;
+      else if (i === this.turnIdx) { this.turnIdx %= this.roster.length; this.beginTurn(this.now()); }
+      return;
+    }
+    if (i === this.turnIdx && (this.stage === 'aim' || this.stage === 'charge')) {
       this.advanceTurn(this.now());
     }
   }
@@ -378,7 +387,7 @@ class AlggagiGame extends PartyGame {
   snapshotExtra() {
     const cur = this.currentOwner();
     return {
-      roster: this.roster,
+      roster: this.roster.map((r) => ({ ...r, score: this.aliveStones(r.id).length, remain: this.aliveStones(r.id).length })),
       turnOwner: cur ? cur.id : null,
       turnName: cur ? cur.name : '',
       stage: this.stage,

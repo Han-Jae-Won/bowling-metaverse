@@ -51,3 +51,12 @@ test('알까기: 상대 돌을 충돌시켜 보드 밖으로 떨어뜨리면 득
   assert.equal(g.phase, 'result');
   assert.ok(g.cards[0].score >= 3, '격추 1점 + 생존 보너스 2점');
 });
+
+test('알까기: 진행 중 플레이어가 나가면 로스터와 돌이 정리되고 다음 차례로 넘어간다', () => {
+  const { g } = play(2);
+  assert.equal(g.currentOwner().id, 'p1');
+  g.leave('p1', true);
+  assert.equal(g.roster.length, 1);
+  assert.equal(g.currentOwner().id, 'p2', '나간 뒤 즉시 p2 차례로 이동');
+  assert.equal(g.aliveStones('p1').length, 0, '나간 플레이어 돌 정리');
+});

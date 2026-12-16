@@ -126,14 +126,14 @@ class OthelloGame extends PartyGame {
 
     if (msg.type === 'pad') {
       const x = Number(msg.x) || 0, y = Number(msg.y) || 0;
-      if (Math.hypot(x, y) > 0.45 && now >= (c._padCd || 0)) {
+      if (Math.hypot(x, y) > 0.3 && now >= (c._padCd || 0)) {
         const dx = Math.abs(x) >= Math.abs(y) ? Math.sign(x) : 0;
         const dy = Math.abs(y) > Math.abs(x) ? -Math.sign(y) : 0;
         this.cursor.x = Math.max(0, Math.min(W.N - 1, this.cursor.x + dx));
         this.cursor.y = Math.max(0, Math.min(W.N - 1, this.cursor.y + dy));
-        c._padCd = now + 180;
+        c._padCd = now + 110;
         this.dirty = true;
-      } else if (Math.hypot(x, y) < 0.2) {
+      } else if (Math.hypot(x, y) < 0.15) {
         c._padCd = 0;
       }
       return;
@@ -177,9 +177,18 @@ class OthelloGame extends PartyGame {
     this.finish(best ? `🏆 ${best.name} (${this.countSlot(best.slot)}개)` : '');
   }
 
-  onLeave(c) {
-    const r = this.cur();
-    if (this.phase === 'play' && r && r.id === c.clientId) {
+  onLeave(c, voluntary) {
+    if (this.phase !== 'play') return;
+    const i = this.roster.findIndex((r) => r.id === c.clientId);
+    if (i < 0) return;
+    if (voluntary) {
+      this.roster.splice(i, 1);
+      if (!this.roster.length) return;
+      if (i < this.turnIdx) this.turnIdx--;
+      else if (i === this.turnIdx) { this.turnIdx %= this.roster.length; this.beginTurn(this.now()); }
+      return;
+    }
+    if (i === this.turnIdx) {
       this.turnIdx = (this.turnIdx + 1) % this.roster.length;
       this.beginTurn(this.now());
     }
@@ -201,7 +210,7 @@ class OthelloGame extends PartyGame {
     const r = this.cur();
     const valid = r ? W.validMoves(this.board, r.slot).map((m) => W.idx(m.x, m.y)) : [];
     return {
-      roster: this.roster,
+      roster: this.roster.map((o) => ({ ...o, score: this.countSlot(o.slot) })),
       board: this.board,
       turnOwner: r ? r.id : null,
       turnName: r ? r.name : '',

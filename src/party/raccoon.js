@@ -16,7 +16,7 @@ const FOOD_TYPES = Object.keys(W.FOODS);
 class RaccoonGame extends PartyGame {
   static get kind() { return 'raccoon'; }
   static get title() { return '너구리 야식 대작전'; }
-  static get tickMs() { return 50; }
+  static get tickMs() { return 33; }
   static get buttons() { return { A: '대시', B: '뒤지기' }; }
   static get defaultName() { return '너구리'; }
 
@@ -47,6 +47,10 @@ class RaccoonGame extends PartyGame {
   }
 
   onStart(now) {
+    if (this.cards.length === 1) {
+      this.addBot('🤖 너구리1');
+      this.addBot('🤖 너구리2');
+    }
     this.placeStart();
     for (let i = 0; i < 14; i++) this.spawnFood();
     this.nextSpawn = now + R.SPAWN_MS;
@@ -99,10 +103,57 @@ class RaccoonGame extends PartyGame {
     }
   }
 
+  stepBots(now) {
+    const dog = this.dog;
+    for (const c of this.cards) {
+      if (!c.bot) continue;
+      if (now < c.stunUntil) { c.in = { x: 0, y: 0 }; continue; }
+      const dDog = Math.hypot(c.x - dog.x, c.z - dog.z);
+      // 개가 쫓아오거나 너무 가까우면 도망 + 대시
+      if ((dog.mode === 'chase' && dog.target === c.clientId) || dDog < 3.6) {
+        const dx = c.x - dog.x, dz = c.z - dog.z, m = Math.hypot(dx, dz) || 1;
+        c.in = { x: dx / m, y: -(dz / m) };
+        if (dDog < 3.5 && now >= c.dashReady) this.input(c.clientId, { type: 'button', b: 'A' });
+        continue;
+      }
+      // 가까운 쓰레기통이 준비돼 있으면 뒤지기
+      let canGoal = null, canDist = 4.2;
+      W.CANS.forEach((can, i) => {
+        if (now < this.cans[i].until) return;
+        const d = Math.hypot(can.x - c.x, can.z - c.z);
+        if (d < canDist) { canDist = d; canGoal = can; }
+      });
+      if (canGoal) {
+        if (canDist <= R.CAN_DIST + canGoal.r) {
+          this.input(c.clientId, { type: 'button', b: 'B' });
+        } else {
+          const dx = canGoal.x - c.x, dz = canGoal.z - c.z;
+          c.in = { x: dx / canDist, y: -(dz / canDist) };
+        }
+        continue;
+      }
+      // 가치/거리 비율이 가장 좋은 먹이로 이동
+      let best = null, bs = -1;
+      for (const f of this.foods) {
+        const d = Math.hypot(f.x - c.x, f.z - c.z);
+        const sc = W.FOODS[f.t].pts / (d + 1.2);
+        if (sc > bs) { bs = sc; best = f; }
+      }
+      if (best) {
+        const dx = best.x - c.x, dz = best.z - c.z, m = Math.hypot(dx, dz) || 1;
+        c.in = { x: dx / m, y: -(dz / m) };
+      } else {
+        c.in = { x: 0, y: 0 };
+      }
+    }
+  }
+
   onTick(now) {
     const dt = Math.min(0.1, (now - (this.lastTick || now)) / 1000);
     this.lastTick = now;
     if (dt <= 0) return;
+
+    this.stepBots(now);
 
     // 너구리 움직임
     for (const c of this.cards) {

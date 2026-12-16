@@ -33,6 +33,7 @@ body::after { content: ""; position: fixed; inset: 0; pointer-events: none; back
 .lp span i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
 .start { font: inherit; font-weight: 800; font-size: 1.1em; padding: 12px 26px; border: 0; border-radius: 14px; background: linear-gradient(180deg, #f59e0b, #d97706); color: #1a1206; cursor: pointer; }
 .start:disabled { opacity: .4; }
+.npc-start { margin-left: 8px; background: linear-gradient(180deg, #38bdf8, #0284c7); color: #082f49; font-size: .95em; padding: 12px 18px; }
 
 .hud .timer { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); font-size: 40px; font-weight: 900; padding: 4px 22px; border-radius: 16px; background: rgba(8,12,18,.55); font-variant-numeric: tabular-nums; }
 .hud .timer.low { color: #fca5a5; }
@@ -46,7 +47,7 @@ body::after { content: ""; position: fixed; inset: 0; pointer-events: none; back
 
 .banner { position: fixed; top: 22%; left: 50%; transform: translateX(-50%); font-size: 30px; font-weight: 900; padding: 12px 28px; border-radius: 16px; background: rgba(8,12,18,.7); white-space: nowrap; }
 .count { position: fixed; inset: 0; display: grid; place-items: center; font-size: 30vmin; font-weight: 900; color: #fbbf24; text-shadow: 0 10px 60px rgba(0,0,0,.7); pointer-events: none; }
-.result { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); min-width: 340px; padding: 26px 30px; border-radius: 22px; background: rgba(8,12,18,.82); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(10px); text-align: center; }
+.result { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 30; min-width: 340px; padding: 26px 30px; border-radius: 22px; background: rgba(8,12,18,.88); border: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(10px); text-align: center; }
 .result h2 { margin: 0 0 12px; font-size: 34px; }
 .result ol { text-align: left; padding-left: 1.4em; font-size: 1.2em; }
 .result li { padding: 4px 0; }
@@ -54,8 +55,18 @@ body::after { content: ""; position: fixed; inset: 0; pointer-events: none; back
 .result-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
 .result-actions .sub { font: inherit; font-weight: 700; padding: 12px 18px; border-radius: 14px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.08); color: #e2e8f0; cursor: pointer; }
 .result-actions .sub.exit { border-color: rgba(248,113,113,.35); background: rgba(239,68,68,.15); color: #fca5a5; }
-.corner { position: fixed; left: 14px; bottom: 14px; display: flex; gap: 8px; z-index: 15; }
-.corner button, .corner a { font: inherit; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); background: rgba(8,12,18,.55); color: #cbd5e1; text-decoration: none; cursor: pointer; }
+.corner { position: fixed; left: 14px; bottom: 14px; display: flex; gap: 8px; z-index: 25; }
+.corner button, .corner a { font: inherit; min-width: 40px; height: 40px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border-radius: 12px; border: 1px solid rgba(255,255,255,.14); background: rgba(8,12,18,.68); color: #cbd5e1; text-decoration: none; cursor: pointer; font-weight: 700; font-size: 14px; }
+.corner a#exitGame { border-color: rgba(248,113,113,.38); color: #fca5a5; }
+.exit-modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(4,8,14,.74); backdrop-filter: blur(6px); padding: 20px; }
+.exit-modal .box { width: min(360px, 100%); padding: 22px; border-radius: 20px; background: #101824; border: 1px solid rgba(255,255,255,.15); text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,.6); }
+.exit-modal h3 { margin: 0 0 8px; font-size: 20px; }
+.exit-modal p { margin: 0 0 18px; color: #94a3b8; font-size: 14px; line-height: 1.5; }
+.exit-modal .acts { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.exit-modal button { font: inherit; font-weight: 800; font-size: 14px; padding: 10px 16px; border-radius: 12px; border: 0; cursor: pointer; }
+.exit-modal .cancel { background: #263241; color: #e2e8f0; }
+.exit-modal .lobby-btn { background: #0284c7; color: #e0f2fe; }
+.exit-modal .leave-btn { background: linear-gradient(180deg, #ef4444, #b91c1c); color: #fff; }
 .corner button.active { border-color: #fbbf24; color: #fde68a; background: rgba(245,158,11,.22); }
 .input-choice { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.1); display: flex; flex-direction: column; gap: 8px; }
 .input-choice .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 3px; border-radius: 10px; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.1); }
@@ -82,10 +93,21 @@ body::after { content: ""; position: fixed; inset: 0; pointer-events: none; back
 .kb-hud button { font: inherit; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(248,113,113,.35); background: rgba(239,68,68,.2); color: #fca5a5; cursor: pointer; }
 .gl-error { position: fixed; inset: 40% 10% auto; text-align: center; background: #3f1d1d; padding: 16px; border-radius: 12px; }
 @media (max-width: 800px) {
-  .lobby { flex-direction: column; align-items: stretch; justify-content: flex-end; }
+  .lobby {
+    flex-direction: column; align-items: stretch; justify-content: flex-end;
+    overflow-y: auto; padding: max(62px, calc(env(safe-area-inset-top) + 54px)) 14px max(18px, env(safe-area-inset-bottom));
+  }
   .lobby p, .foods { display: none; }
-  .join img { width: 120px; height: 120px; }
-  .join .code { font-size: 38px; }
-  .hud .board { min-width: 0; font-size: .85em; }
-  .hud .timer { font-size: 28px; }
+  .join { flex-wrap: wrap; justify-content: center; }
+  .join img { width: 112px; height: 112px; }
+  .join .code { font-size: 36px; }
+  .corner {
+    top: max(10px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right));
+    bottom: auto; left: auto;
+  }
+  .hud .board { min-width: 0; font-size: .85em; top: 62px; }
+  .hud .timer { font-size: 26px; top: 58px; }
+  .hud .roomtag { top: max(10px, env(safe-area-inset-top)); left: 12px; font-size: 13px; }
+  .kb-hud { font-size: 12px; padding: 6px 12px; gap: 8px; }
+  .kb-hud .kb-keys { display: none; }
 }

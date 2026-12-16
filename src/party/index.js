@@ -12,6 +12,14 @@ const { OthelloGame } = require('./othello');
 const { CatanGame } = require('./catan');
 const { BlokusGame } = require('./blokus');
 const { BomberGame } = require('./bomber');
+const { KnightGame } = require('./knight');
+const { SpaceGame } = require('./space');
+const { HeistGame } = require('./heist');
+const { ZombieGame } = require('./zombie');
+const { PirateGame } = require('./pirate');
+const { EscapeGame } = require('./escape');
+const { WizardGame } = require('./wizard');
+const { CyberGame } = require('./cyber');
 
 // 게임패드형 게임 목록. 새 게임은 PartyGame(./base)을 상속해 여기에 추가한다.
 const PARTY = {
@@ -28,6 +36,14 @@ const PARTY = {
   catan: CatanGame,
   blokus: BlokusGame,
   bomber: BomberGame,
+  knight: KnightGame,
+  space: SpaceGame,
+  heist: HeistGame,
+  zombie: ZombieGame,
+  pirate: PirateGame,
+  escape: EscapeGame,
+  wizard: WizardGame,
+  cyber: CyberGame,
 };
 
 module.exports = { PARTY };

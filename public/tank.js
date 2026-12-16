@@ -854,7 +854,7 @@ function loop() {
   clock.update();
   const dt = Math.min(0.05, clock.getDelta());
   const t = clock.getElapsed();
-  const kPos = 1 - Math.exp(-dt * 16);
+  const kPos = 1 - Math.exp(-dt * 24);
   let engineSum = 0;
 
   for (const tk of tanks.values()) {
@@ -864,7 +864,7 @@ function loop() {
       const ox = tk.x, oz = tk.z;
       tk.x += (tk.tx - tk.x) * kPos; tk.z += (tk.tz - tk.z) * kPos;
       const oh = tk.h;
-      tk.h = angLerp(tk.h, tk.th, 1 - Math.exp(-dt * 14));
+      tk.h = angLerp(tk.h, tk.th, 1 - Math.exp(-dt * 20));
       const step = Math.hypot(tk.x - ox, tk.z - oz);
       const sp = step / Math.max(dt, 1e-3);
       tk.speed += (sp - tk.speed) * Math.min(1, dt * 8);

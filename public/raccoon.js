@@ -848,8 +848,8 @@ function loop() {
   windUniform.value = t;
   fireflies.update(t);
 
-  // 너구리: 서버 위치로 부드럽게
-  const kPos = 1 - Math.exp(-dt * 14);
+  // 너구리: 서버 위치로 빠르게 보간
+  const kPos = 1 - Math.exp(-dt * 24);
   for (const r of racc.values()) {
     const p = r.p || {};
     if (r.tx != null) {
@@ -858,7 +858,7 @@ function loop() {
       r.x += (r.tx - r.x) * kPos; r.z += (r.tz - r.z) * kPos;
       const sp = Math.hypot(r.x - ox, r.z - oz) / Math.max(dt, 1e-3);
       r.speed = (r.speed || 0) + (sp - (r.speed || 0)) * Math.min(1, dt * 10);
-      if (r.th != null) r.h = angLerp(r.h, r.th, 1 - Math.exp(-dt * 10));
+      if (r.th != null) r.h = angLerp(r.h, r.th, 1 - Math.exp(-dt * 18));
     }
     r.root.position.set(r.x, 0, r.z);
     r.root.rotation.y = r.h;

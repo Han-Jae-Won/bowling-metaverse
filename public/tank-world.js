@@ -32,7 +32,7 @@
     DURATION_MS: 150000,
     TANK_R: 0.85,
     SPEED: 4.2,          // m/s
-    TURN: 3.6,           // rad/s
+    TURN: 5.0,           // rad/s
     HP: 3,
     FIRE_CD_MS: 600,
     MAX_SHELLS: 3,       // 한 탱크가 동시에 쏠 수 있는 포탄

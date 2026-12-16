@@ -407,7 +407,7 @@ function loop() {
   }
 
   // 펭귄 애니메이션
-  const kPos = 1 - Math.exp(-dt * 15);
+  const kPos = 1 - Math.exp(-dt * 24);
   for (const pg of penguins.values()) {
     const p = pg.p || {};
     if (pg.alive) {
@@ -415,7 +415,7 @@ function loop() {
       const ox = pg.x, oz = pg.z;
       pg.x += (pg.tx - pg.x) * kPos;
       pg.z += (pg.tz - pg.z) * kPos;
-      pg.h = angLerp(pg.h, pg.th, 1 - Math.exp(-dt * 12));
+      pg.h = angLerp(pg.h, pg.th, 1 - Math.exp(-dt * 20));
       const spd = Math.hypot(pg.x - ox, pg.z - oz) / Math.max(dt, 1e-3);
       pg.phase += dt * (4 + spd * 3);
       pg.jumpT = Math.max(0, pg.jumpT - dt * 2.4);

@@ -1,0 +1,32 @@
+/* 스토리 3D 액션 게임 공통 HUD (챕터 배너, 목표 트래커, 보스 체력바) */
+.story-hud {
+  position: fixed; top: 68px; left: 50%; transform: translateX(-50%); z-index: 12;
+  display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none;
+  max-width: 90vw;
+}
+.chapter-pill {
+  padding: 5px 16px; border-radius: 999px; font-weight: 800; font-size: 14px;
+  background: rgba(8, 12, 20, 0.78); border: 1px solid rgba(251, 191, 36, 0.45);
+  color: #fde68a; backdrop-filter: blur(6px); white-space: nowrap;
+}
+.chapter-pill b { color: #38bdf8; margin-left: 8px; }
+.boss-bar {
+  width: min(360px, 80vw); padding: 5px 10px; border-radius: 12px;
+  background: rgba(24, 8, 12, 0.82); border: 1px solid rgba(248, 113, 113, 0.5);
+}
+.boss-bar .boss-name { font-size: 12px; font-weight: 800; color: #fecaca; margin-bottom: 4px; display: flex; justify-content: space-between; }
+.boss-bar .track { height: 10px; border-radius: 999px; background: rgba(255,255,255,.12); overflow: hidden; }
+.boss-bar .fill { height: 100%; background: linear-gradient(90deg, #ef4444, #f97316); transition: width .12s; }
+.story-card {
+  position: fixed; top: 20%; left: 50%; transform: translateX(-50%); z-index: 22;
+  width: min(520px, 90vw); padding: 18px 24px; border-radius: 18px; text-align: center;
+  background: rgba(8, 12, 22, 0.88); border: 1px solid rgba(251, 191, 36, 0.55);
+  backdrop-filter: blur(8px); box-shadow: 0 18px 50px rgba(0,0,0,.65); pointer-events: none;
+}
+.story-card h3 { margin: 0 0 6px; font-size: 22px; color: #fbbf24; }
+.story-card p { margin: 0; font-size: 15px; color: #e2e8f0; line-height: 1.5; }
+.labels .tag .hp-dots { margin-left: 5px; color: #f87171; font-size: 11px; }
+@media (max-width: 800px) {
+  .story-hud { top: 96px; }
+  .chapter-pill { font-size: 12px; padding: 4px 12px; }
+}

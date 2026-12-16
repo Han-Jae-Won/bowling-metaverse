@@ -130,6 +130,7 @@ class PartyGame {
     const place = new Map(ranked.map((c, i) => [c, i + 1]));
     return {
       kind: this.constructor.kind,
+      buttons: this.constructor.buttons || null,
       title: this.constructor.title,
       number: this.number,
       phase: this.phase,

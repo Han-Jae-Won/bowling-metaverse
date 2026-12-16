@@ -17,6 +17,7 @@ class RaccoonGame extends PartyGame {
   static get kind() { return 'raccoon'; }
   static get title() { return '너구리 야식 대작전'; }
   static get tickMs() { return 50; }
+  static get buttons() { return { A: '대시', B: '뒤지기' }; }
 
   resetCard(c) {
     c.x = 0; c.z = 10; c.h = Math.PI; c.vx = 0; c.vz = 0;
@@ -223,6 +224,7 @@ class RaccoonGame extends PartyGame {
     return {
       x: round2(c.x), z: round2(c.z), h: round2(c.h), v: round2(Math.hypot(c.vx, c.vz)),
       stun: now < c.stunUntil, dash: now < c.dashUntil, dashIn: Math.max(0, c.dashReady - now),
+      coolA: Math.max(0, c.dashReady - now) / R.DASH_COOLDOWN_MS,
     };
   }
 

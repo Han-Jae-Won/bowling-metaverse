@@ -8,7 +8,7 @@ import {
   COLORS, $, isLowQuality, esc, angLerp, shadowed,
   createRenderer, createComposer, makeCanvasTex, createViewerSession,
 } from './viewer-common.js';
-import { buildSkyDome, buildScenery, buildCharacter } from './genre-art.js';
+import { buildSkyDome, buildScenery, buildCharacter, attachCosmetics } from './genre-art.js';
 
 const LANE_COLORS = [0xef4444, 0x38bdf8, 0xfacc15, 0x4ade80];
 
@@ -16,27 +16,27 @@ export function createGenreViewer(theme) {
   const params = new URLSearchParams(location.search);
   const LOW = isLowQuality(params);
 
-  const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: theme.exposure || 1.18 });
+  const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: theme.exposure || 0.98 });
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(theme.sky || 0x0b1220);
   scene.fog = new THREE.FogExp2(theme.fog || theme.sky || 0x0b1220, theme.fogDensity || 0.013);
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.35;
+  scene.environmentIntensity = 0.14;
 
   const camera = new THREE.PerspectiveCamera(42, 1, 0.2, 220);
   const baseCam = theme.camPos || [0, 17, 18];
   camera.position.set(baseCam[0], baseCam[1], baseCam[2]);
 
-  scene.add(new THREE.HemisphereLight(theme.hemiSky || 0xdbeafe, theme.hemiGround || 0x1e293b, 1.1));
-  const dir = new THREE.DirectionalLight(theme.sunColor || 0xfff7ed, 2.0);
+  scene.add(new THREE.HemisphereLight(theme.hemiSky || 0xcbd5e1, theme.hemiGround || 0x262d38, 0.78));
+  const dir = new THREE.DirectionalLight(theme.sunColor || 0xfff3e0, 1.35);
   dir.position.set(12, 24, 14);
   dir.castShadow = true;
   dir.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
   Object.assign(dir.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 4, far: 65 });
   scene.add(dir);
 
-  const accentLight = new THREE.PointLight(theme.accent || 0x38bdf8, 2.4, 38);
+  const accentLight = new THREE.PointLight(theme.accent || 0x38bdf8, 0.65, 28);
   accentLight.position.set(0, 7.5, 0);
   scene.add(accentLight);
 
@@ -101,13 +101,13 @@ export function createGenreViewer(theme) {
   if (theme.mode === 'king') {
     hillGroup = new THREE.Group();
     const ring = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.1, 3.1, 0.18, 36),
-      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 0.7, transparent: true, opacity: 0.7 }),
+      new THREE.CylinderGeometry(3.1, 3.1, 0.16, 36),
+      new THREE.MeshStandardMaterial({ color: 0xd97706, emissive: 0xb45309, emissiveIntensity: 0.18, roughness: 0.55, transparent: true, opacity: 0.65 }),
     );
-    ring.position.y = 0.09;
+    ring.position.y = 0.08;
     const crown = new THREE.Mesh(
       new THREE.TorusGeometry(0.7, 0.18, 8, 16),
-      new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xf59e0b, emissiveIntensity: 0.9, metalness: 0.6, roughness: 0.2 }),
+      new THREE.MeshStandardMaterial({ color: 0xeab308, emissive: 0xa16207, emissiveIntensity: 0.22, metalness: 0.45, roughness: 0.35 }),
     );
     crown.rotation.x = Math.PI / 2; crown.position.y = 3.2;
     hillGroup.add(ring, crown);
@@ -118,10 +118,10 @@ export function createGenreViewer(theme) {
     coreGroup = new THREE.Group();
     const crystal = new THREE.Mesh(
       new THREE.OctahedronGeometry(1.35, 0),
-      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 1.0, roughness: 0.15, metalness: 0.35 }),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7, emissive: 0x0369a1, emissiveIntensity: 0.28, roughness: 0.28, metalness: 0.25 }),
     );
     crystal.position.y = 1.65;
-    const orbit = new THREE.Mesh(new THREE.TorusGeometry(1.9, 0.08, 8, 32), new THREE.MeshBasicMaterial({ color: 0x7dd3fc }));
+    const orbit = new THREE.Mesh(new THREE.TorusGeometry(1.9, 0.07, 8, 32), new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x0284c7, emissiveIntensity: 0.22, roughness: 0.4 }));
     orbit.rotation.x = Math.PI / 2.5; orbit.position.y = 1.65;
     coreGroup.add(crystal, orbit);
     coreGroup.userData = { crystal, orbit };
@@ -157,11 +157,11 @@ export function createGenreViewer(theme) {
   const partGeo = new THREE.DodecahedronGeometry(0.18, 0);
 
   const labelsEl = $('labels');
-  const colorIdx = new Map();
+  const colorMap = new Map();
   let colorSeq = 0;
-  function colorOf(id) {
-    if (!colorIdx.has(id)) colorIdx.set(id, COLORS[colorSeq++ % COLORS.length]);
-    return colorIdx.get(id);
+  function getColor(id) {
+    if (!colorMap.has(id)) colorMap.set(id, COLORS[colorSeq++ % COLORS.length]);
+    return colorMap.get(id);
   }
 
   function spawnRingFx(x, z, color = 0xfef08a, maxR = 2.6, dur = 0.38) {
@@ -227,14 +227,18 @@ export function createGenreViewer(theme) {
     (g.players || []).forEach((p) => {
       seen.add(p.id);
       let rec = actors.get(p.id);
-      const colStr = g.genreMode === 'ball' ? (p.team === 0 ? '#38bdf8' : '#f43f5e') : colorOf(p.id);
+      const customCol = p.cosmetics && p.cosmetics.color;
+      const colStr = g.genreMode === 'ball' ? (p.team === 0 ? '#38bdf8' : '#f43f5e') : (customCol || getColor(p.id));
+      colorMap.set(p.id, colStr);
       const hex = parseInt(colStr.slice(1), 16);
       if (!rec) {
         const root = buildCharacter(hex, theme.mode, theme.sub);
+        if (p.cosmetics) attachCosmetics(root, p.cosmetics, theme.mode === 'sumo' ? 1.82 : 1.72);
         scene.add(root);
         const label = document.createElement('div');
-        label.className = 'label';
-        label.innerHTML = `<i style="background:${colStr}"></i>${esc(p.name)}`;
+        label.className = 'tag';
+        const lvBadge = !p.bot && p.level ? `<small style="color:#fbbf24;margin-right:4px">${p.tier ? p.tier.icon : ''}Lv.${p.level}</small>` : '';
+        label.innerHTML = `<i style="background:${colStr}"></i>${lvBadge}${esc(p.name)}`;
         labelsEl.appendChild(label);
         rec = { root, label, x: p.x || 0, y: p.y || 0, z: p.z || 0, h: p.h || 0, tx: p.x || 0, ty: p.y || 0, tz: p.z || 0, th: p.h || 0, p, moveDist: 0, actionT: 0 };
         actors.set(p.id, rec);
@@ -309,34 +313,37 @@ export function createGenreViewer(theme) {
       }
     }
 
-    // 동적 풀 동기화 (디테일 3D 모델)
+    // 동적 풀 동기화 (자연스러운 PBR 질감)
     syncPool(pools.notes, g.notes, (n) => new THREE.Mesh(
-      new THREE.BoxGeometry(2.2, 0.38, 0.85),
-      new THREE.MeshStandardMaterial({ color: n.gold ? 0xfacc15 : LANE_COLORS[n.lane % 4], emissive: n.gold ? 0xf59e0b : LANE_COLORS[n.lane % 4], emissiveIntensity: n.gold ? 1.4 : 0.85 }),
+      new THREE.BoxGeometry(2.2, 0.36, 0.85),
+      new THREE.MeshStandardMaterial({ color: n.gold ? 0xeab308 : LANE_COLORS[n.lane % 4], emissive: n.gold ? 0xa16207 : LANE_COLORS[n.lane % 4], emissiveIntensity: n.gold ? 0.32 : 0.2, roughness: 0.45 }),
     ), (m, n) => m.position.set(-4.5 + n.lane * 3, 0.3, n.z));
 
     syncPool(pools.stations, g.stations, (s) => {
       const grp = new THREE.Group();
-      const col = s.kind === 'serve' || s.kind === 'drop' ? 0x22c55e : s.kind === 'stove' ? 0xf97316 : 0x38bdf8;
-      const base = shadowed(new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.05, 2.3), new THREE.MeshStandardMaterial({ color: col, roughness: 0.4 })));
+      const col = s.kind === 'serve' || s.kind === 'drop' ? 0x16a34a : s.kind === 'stove' ? 0xd97706 : 0x0284c7;
+      const base = shadowed(new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.05, 2.3), new THREE.MeshStandardMaterial({ color: col, roughness: 0.65 })));
       base.position.y = 0.52;
-      const top = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.14, 2.45), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 }));
+      const top = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.14, 2.45), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.45 }));
       top.position.y = 1.1;
-      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.58, 0.45, 14), new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6 }));
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.58, 0.45, 14), new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.3, roughness: 0.5 }));
       pot.position.y = 1.38;
       grp.add(base, top, pot);
       grp.userData = { base, pot };
       return grp;
     }, (m, s) => {
       m.position.set(s.x, 0, s.z);
-      if (s.kind === 'stove') m.userData.base.material.emissive.setHex(s.item === 'ready' ? 0x22c55e : s.item === 'cooking' ? 0xf97316 : 0x000000);
+      if (s.kind === 'stove') {
+        m.userData.base.material.emissive.setHex(s.item === 'ready' ? 0x15803d : s.item === 'cooking' ? 0xc2410c : 0x000000);
+        m.userData.base.material.emissiveIntensity = s.item ? 0.25 : 0;
+      }
     });
 
     syncPool(pools.plots, g.plots, () => {
       const grp = new THREE.Group();
       const soil = shadowed(new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.22, 2.4), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.92 })), false, true);
       soil.position.y = 0.11;
-      const crop = shadowed(new THREE.Mesh(new THREE.ConeGeometry(0.62, 1.3, 7), new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.7 })));
+      const crop = shadowed(new THREE.Mesh(new THREE.ConeGeometry(0.62, 1.3, 7), new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.78 })));
       crop.position.y = 0.75; crop.visible = false;
       grp.add(soil, crop);
       grp.userData = { soil, crop };
@@ -347,13 +354,14 @@ export function createGenreViewer(theme) {
       soil.material.color.setHex(p.stage >= 2 ? 0x451a03 : 0x78350f);
       crop.visible = p.stage > 0;
       crop.scale.setScalar(0.35 + p.stage * 0.3);
-      crop.material.color.setHex(p.stage === 3 ? (p.golden ? 0xfacc15 : 0x4ade80) : 0x65a30d);
-      crop.material.emissive.setHex(p.golden ? 0xd97706 : 0x000000);
+      crop.material.color.setHex(p.stage === 3 ? (p.golden ? 0xeab308 : 0x22c55e) : 0x65a30d);
+      crop.material.emissive.setHex(p.golden ? 0x92400e : 0x000000);
+      crop.material.emissiveIntensity = p.golden ? 0.2 : 0;
     });
 
     syncPool(pools.fishPool, g.fishPool, (f) => {
       const grp = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.SphereGeometry(f.rare ? 0.65 : 0.42, 10, 8), new THREE.MeshStandardMaterial({ color: f.rare ? 0xfacc15 : 0x075985, emissive: f.rare ? 0xd97706 : 0x000000, emissiveIntensity: 0.6, transparent: true, opacity: 0.75 }));
+      const body = new THREE.Mesh(new THREE.SphereGeometry(f.rare ? 0.65 : 0.42, 10, 8), new THREE.MeshStandardMaterial({ color: f.rare ? 0xeab308 : 0x075985, emissive: f.rare ? 0x92400e : 0x000000, emissiveIntensity: 0.2, transparent: true, opacity: 0.75, roughness: 0.5 }));
       body.scale.set(1.8, 0.45, 0.85);
       const tail = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.6, 4), body.material);
       tail.rotation.z = Math.PI / 2; tail.position.x = -0.9;
@@ -363,48 +371,48 @@ export function createGenreViewer(theme) {
 
     syncPool(pools.balls, g.balls, () => shadowed(new THREE.Mesh(
       new THREE.SphereGeometry(0.45, 16, 14),
-      new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xe11d48, emissiveIntensity: 0.75, metalness: 0.3, roughness: 0.2 }),
+      new THREE.MeshStandardMaterial({ color: 0xe11d48, emissive: 0x881337, emissiveIntensity: 0.15, metalness: 0.1, roughness: 0.45 }),
     )), (m, b) => m.position.set(b.x, 0.45, b.z));
 
     syncPool(pools.spinners, g.spinners, (s) => {
       const grp = new THREE.Group();
-      const bar = shadowed(new THREE.Mesh(new THREE.BoxGeometry(s.len * 2, 0.58, 0.58), new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0x9f1239, emissiveIntensity: 0.45 })));
-      const hub = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.85, 1.3, 14), new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 })));
+      const bar = shadowed(new THREE.Mesh(new THREE.BoxGeometry(s.len * 2, 0.58, 0.58), new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.5 })));
+      const hub = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.85, 1.3, 14), new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.45 })));
       grp.add(bar, hub);
       return grp;
     }, (m, s) => { m.position.set(s.x, 0.65, s.z); m.rotation.y = -s.angle; });
 
     syncPool(pools.bricks, g.bricks, (br) => shadowed(new THREE.Mesh(
       new THREE.BoxGeometry(1.9, 0.78, 1.18),
-      new THREE.MeshStandardMaterial({ color: br.multi ? 0xfacc15 : LANE_COLORS[br.row % 4], emissive: br.multi ? 0xd97706 : LANE_COLORS[br.row % 4], emissiveIntensity: br.multi ? 1.1 : 0.55 }),
+      new THREE.MeshStandardMaterial({ color: br.multi ? 0xeab308 : LANE_COLORS[br.row % 4], emissive: br.multi ? 0x92400e : LANE_COLORS[br.row % 4], emissiveIntensity: br.multi ? 0.25 : 0.12, roughness: 0.45 }),
     )), (m, br) => m.position.set(br.x, 0.4, br.z));
 
     syncPool(pools.bumpers, g.bumpers, (bm) => shadowed(new THREE.Mesh(
       new THREE.CylinderGeometry(bm.r, bm.r, 0.95, 22),
-      new THREE.MeshStandardMaterial({ color: 0xe879f9, emissive: 0xa21caf, emissiveIntensity: 0.75 }),
+      new THREE.MeshStandardMaterial({ color: 0xc026d3, emissive: 0x701a75, emissiveIntensity: 0.2, roughness: 0.42 }),
     )), (m, bm) => {
       m.position.set(bm.x, 0.48, bm.z);
-      m.scale.setScalar(bm.lit ? 1.18 : 1.0);
-      m.material.emissiveIntensity = bm.lit ? 2.2 : 0.75;
+      m.scale.setScalar(bm.lit ? 1.15 : 1.0);
+      m.material.emissiveIntensity = bm.lit ? 0.75 : 0.18;
     });
 
     syncPool(pools.targets, g.targets, () => new THREE.Mesh(
       new THREE.BoxGeometry(1.6, 0.9, 0.45),
-      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.5 }),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7, emissive: 0x0369a1, emissiveIntensity: 0.18, roughness: 0.45 }),
     ), (m, tg) => {
       m.position.set(tg.x, 0.5, tg.z);
-      m.material.color.setHex(tg.lit ? 0xfacc15 : 0x38bdf8);
-      m.material.emissive.setHex(tg.lit ? 0xf59e0b : 0x0284c7);
-      m.material.emissiveIntensity = tg.lit ? 1.8 : 0.5;
+      m.material.color.setHex(tg.lit ? 0xeab308 : 0x0284c7);
+      m.material.emissive.setHex(tg.lit ? 0xa16207 : 0x0369a1);
+      m.material.emissiveIntensity = tg.lit ? 0.5 : 0.16;
     });
 
     syncPool(pools.turrets, g.turrets, () => {
       const grp = new THREE.Group();
-      const base = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.72, 1.0, 8), new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.55, roughness: 0.3 })));
+      const base = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.72, 1.0, 8), new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.3, roughness: 0.5 })));
       base.position.y = 0.5;
-      const head = shadowed(new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.8 })));
+      const head = shadowed(new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), new THREE.MeshStandardMaterial({ color: 0x0284c7, emissive: 0x0369a1, emissiveIntensity: 0.2, roughness: 0.45 })));
       head.position.y = 1.15;
-      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.1, 8), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.1, 8), new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.4 }));
       barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 1.15, 0.55);
       grp.add(base, head, barrel);
       grp.userData.head = head;
@@ -413,40 +421,40 @@ export function createGenreViewer(theme) {
       m.position.set(tr.x, 0, tr.z);
       const lv = tr.lv || 1;
       m.scale.setScalar(0.9 + lv * 0.16);
-      m.userData.head.material.color.setHex(lv === 3 ? 0xfacc15 : lv === 2 ? 0xe879f9 : 0x38bdf8);
+      m.userData.head.material.color.setHex(lv === 3 ? 0xeab308 : lv === 2 ? 0xc026d3 : 0x0284c7);
     });
 
     syncPool(pools.enemies, g.enemies, (e) => shadowed(new THREE.Mesh(
       new THREE.DodecahedronGeometry(e.boss ? 1.1 : 0.55),
-      new THREE.MeshStandardMaterial({ color: e.boss ? 0xf97316 : 0xef4444, emissive: e.boss ? 0xc2410c : 0x7f1d1d, emissiveIntensity: 0.65 }),
+      new THREE.MeshStandardMaterial({ color: e.boss ? 0xd97706 : 0xdc2626, emissive: e.boss ? 0x7c2d12 : 0x7f1d1d, emissiveIntensity: 0.16, roughness: 0.6 }),
     )), (m, e) => m.position.set(e.x, e.boss ? 1.15 : 0.6, e.z));
 
     syncPool(pools.shots, g.shots, () => new THREE.Mesh(
-      new THREE.SphereGeometry(0.24, 8, 8),
-      new THREE.MeshBasicMaterial({ color: 0xfef08a }),
+      new THREE.SphereGeometry(0.22, 8, 8),
+      new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xeab308, emissiveIntensity: 0.45, roughness: 0.3 }),
     ), (m, s) => m.position.set(s.x, 0.68, s.z));
 
     syncPool(pools.obstacles, g.obstacles, (o) => shadowed(new THREE.Mesh(
       new THREE.CylinderGeometry(o.r, o.r * 1.08, 1.05, 18),
-      new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.65 }),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.72 }),
     )), (m, o) => m.position.set(o.x, 0.52, o.z));
 
     syncPool(pools.pads, g.pads, () => new THREE.Mesh(
       new THREE.BoxGeometry(2.1, 0.1, 1.5),
-      new THREE.MeshBasicMaterial({ color: 0x22d3ee }),
+      new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x0891b2, emissiveIntensity: 0.25, roughness: 0.45 }),
     ), (m, p) => m.position.set(p.x, 0.06, p.z));
 
     syncPool(pools.bouncePads, g.bouncePads, () => new THREE.Mesh(
       new THREE.CylinderGeometry(1.15, 1.25, 0.25, 20),
-      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 0.9 }),
+      new THREE.MeshStandardMaterial({ color: 0xeab308, emissive: 0xa16207, emissiveIntensity: 0.2, roughness: 0.5 }),
     ), (m, bp) => m.position.set(bp.x, 0.14, bp.z));
 
     syncPool(pools.pickups, g.pickups, (pk) => {
-      const col = pk.kind === 'rice' ? 0xffffff : pk.kind === 'ink' ? 0xe879f9 : 0xfacc15;
-      return new THREE.Mesh(
-        pk.kind === 'box' ? new THREE.BoxGeometry(1.0, 1.0, 1.0) : new THREE.OctahedronGeometry(0.65),
-        new THREE.MeshStandardMaterial({ color: col, emissive: pk.kind === 'rice' ? 0xf59e0b : col, emissiveIntensity: 0.9 }),
-      );
+      const col = pk.kind === 'rice' ? 0xf5f5f4 : pk.kind === 'ink' ? 0xc026d3 : 0xeab308;
+      return shadowed(new THREE.Mesh(
+        pk.kind === 'box' ? new THREE.BoxGeometry(0.95, 0.95, 0.95) : new THREE.OctahedronGeometry(0.6),
+        new THREE.MeshStandardMaterial({ color: col, emissive: pk.kind === 'rice' ? 0x78716c : col, emissiveIntensity: 0.18, roughness: 0.45 }),
+      ));
     }, (m, pk) => m.position.set(pk.x, 0.95, pk.z));
 
     session.renderUI(g);
@@ -457,7 +465,7 @@ export function createGenreViewer(theme) {
   const session = createViewerSession({
     gameKind: theme.kind,
     params,
-    colorOf,
+    colorOf: colorMap,
     sound,
     sfx,
     onSync: sync,
@@ -540,7 +548,7 @@ export function createGenreViewer(theme) {
     }
   }
 
-  const { composer } = createComposer({ renderer, scene, camera, bloom: [0.48, 0.5, 0.84], fov: [56, 42] });
+  const { composer } = createComposer({ renderer, scene, camera, bloom: [0.18, 0.35, 0.96], fov: [56, 42] });
   const camPos = new THREE.Vector3(baseCam[0], baseCam[1], baseCam[2]);
   const camTarget = new THREE.Vector3(0, 0, theme.camLookZ ?? 0);
   const clock = new THREE.Timer();
@@ -620,6 +628,10 @@ export function createGenreViewer(theme) {
       if (ud.paddle) {
         ud.paddle.scale.x = p.wide ? 1.55 : 1;
         ud.paddle.rotation.x = p.flip ? -0.35 : 0;
+      }
+      if (ud.auraMesh) {
+        ud.auraMesh.rotation.z = t * 2.2;
+        if (ud.auraRainbow) ud.auraMesh.material.color.setHSL((t * 0.4) % 1, 0.9, 0.6);
       }
       if (ud.prop) {
         const show = !!(p.carrying || p.hasBall || p.hasBomb || p.fishState === 'bite');

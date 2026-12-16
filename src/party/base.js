@@ -23,6 +23,7 @@ class PartyGame {
     this.startedAt = null;
     this.endsAt = null;
     this.message = '';
+    this.matchRewards = null;
     this.dirty = true;
     this.pending = null;    // Room 공통 코드(새 게임 막기)용. 파티 게임은 항상 null
     this.resetGame();
@@ -32,7 +33,7 @@ class PartyGame {
   static get defaultName() { return '플레이어'; }
 
   // ---------- 참가 ----------
-  join(clientId, name) {
+  join(clientId, name, meta = null) {
     let card = this.cards.find((c) => !c.connected && c.name === name);
     if (card) {
       card.clientId = clientId;
@@ -42,6 +43,12 @@ class PartyGame {
       this.resetCard(card);
       this.cards.push(card);
       if (this.phase === 'play' || this.phase === 'countdown') this.onLateJoin(card);
+    }
+    if (meta) {
+      if (meta.profileId) card.profileId = meta.profileId;
+      if (meta.level != null) card.level = meta.level;
+      if (meta.tier) card.tier = meta.tier;
+      if (meta.cosmetics) card.cosmetics = meta.cosmetics;
     }
     this.dirty = true;
     return card;
@@ -94,6 +101,7 @@ class PartyGame {
     this.countdownTo = this.now() + COUNTDOWN_MS;
     this.endsAt = null;
     this.message = '';
+    this.matchRewards = null;
     this.resetGame();
     this.dirty = true;
     return null;
@@ -107,6 +115,7 @@ class PartyGame {
     this.countdownTo = null;
     this.endsAt = null;
     this.message = '';
+    this.matchRewards = null;
     this.number++;
     this.resetGame();
     this.dirty = true;
@@ -160,10 +169,12 @@ class PartyGame {
       startedAt: this.startedAt,
       endsAt: this.endsAt,
       message: this.message,
+      matchRewards: this.matchRewards,
       pending: null,
       current: null,
       players: this.cards.map((c) => ({
         id: c.clientId, name: c.name, connected: c.connected, bot: !!c.bot,
+        level: c.level || 1, tier: c.tier || null, cosmetics: c.cosmetics || null,
         score: c.score, scoreText: this.scoreText(c), place: place.get(c),
         ...this.promptFor(c, place.get(c)),
         ...this.playerExtra(c),

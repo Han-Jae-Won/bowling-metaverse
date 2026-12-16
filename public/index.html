@@ -21,6 +21,9 @@
     </div>
   </header>
 
+  <section id="profileBar" class="profile-bar"></section>
+  <div id="profileModal" class="profile-modal hidden"></div>
+
   <nav class="genre-tabs" id="genreTabs" aria-label="장르별 필터"></nav>
   <div class="live-status"><span id="roomCount">실시간 게임방 조회 중…</span></div>
 
@@ -211,5 +214,6 @@
     window.addEventListener('pageshow', loadRooms);
     setInterval(loadRooms, 4000);
   </script>
+  <script src="profile-ui.js"></script>
 </body>
 </html>

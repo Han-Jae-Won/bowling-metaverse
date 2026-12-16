@@ -48,15 +48,36 @@ class Room {
   constructor(code, opts = {}) {
     this.code = code;
     this.kind = KINDS.includes(opts.kind) ? opts.kind : DEFAULT_KIND;
+    this.profiles = opts.profiles || null;
     const Game = PARTY[this.kind];
     this.game = new Game({ emit: (m) => this.broadcast(m) });
+    this.settledNumber = 0;
     this.players = new Map(); // id -> client
     this.viewers = new Set();
     // 게임 코드에 버그가 있어도 서버 전체가 죽지 않게
     this.ticker = setInterval(() => {
-      try { if (this.game.tick()) this.broadcastGame(); } catch (e) { console.error(e); }
+      try {
+        if (this.game.tick()) {
+          this.maybeSettle();
+          this.broadcastGame();
+        }
+      } catch (e) { console.error(e); }
     }, opts.tickMs || Game.tickMs || TICK_MS);
     if (this.ticker.unref) this.ticker.unref();
+  }
+
+  maybeSettle() {
+    if (!this.profiles || this.game.phase !== 'result') return;
+    if (this.settledNumber === this.game.number) return;
+    this.settledNumber = this.game.number;
+    const rewards = this.profiles.settleMatch(this.kind, this.game.ranked());
+    this.game.matchRewards = rewards;
+    // 업데이트된 레벨·티어 즉시 카드에 반영
+    for (const c of this.game.cards) {
+      const rw = rewards[c.clientId];
+      if (rw) { c.level = rw.level; c.tier = rw.tier; }
+    }
+    if (Object.keys(rewards).length) this.broadcast({ type: 'rewards', rewards });
   }
 
   get empty() { return this.players.size === 0 && this.viewers.size === 0; }
@@ -167,7 +188,7 @@ class RoomManager {
       case 'button': {
         if (client.role !== 'controller') return client.error('bad-role', '컨트롤러만 보낼 수 있어요');
         game.input(client.id, msg);
-        if (game.dirty) { game.dirty = false; room.broadcastGame(); }
+        if (game.dirty) { game.dirty = false; room.maybeSettle(); room.broadcastGame(); }
         return;
       }
       default:
@@ -201,8 +222,18 @@ class RoomManager {
       if (room.players.size >= MAX_PLAYERS) return client.error('room-full', `방이 꽉 찼어요 (최대 ${MAX_PLAYERS}명)`);
       const prefix = room.game.constructor.defaultName || '플레이어';
       client.name = uniqueName(room, cleanName(msg.name, `${prefix}${room.players.size + 1}`));
+      let meta = null;
+      if (this.opts.profiles && msg.profileId) {
+        const p = this.opts.profiles.getOrCreate(msg.profileId, client.name);
+        if (p) {
+          const pv = this.opts.profiles.publicView(p);
+          meta = { profileId: p.id, level: pv.level, tier: pv.tier, cosmetics: pv.resolvedCosmetics };
+        }
+      } else if (msg.cosmetics && typeof msg.cosmetics === 'object') {
+        meta = { profileId: msg.profileId || null, level: Number(msg.level) || 1, cosmetics: msg.cosmetics };
+      }
       room.players.set(client.id, client);
-      room.game.join(client.id, client.name);
+      room.game.join(client.id, client.name, meta);
     }
     client.role = role;
     client.room = room;

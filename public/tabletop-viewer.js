@@ -20,7 +20,7 @@ export function createTabletopViewer(kind) {
   const params = new URLSearchParams(location.search);
   const LOW = isLowQuality(params);
 
-  const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: 1.15 });
+  const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: 0.98 });
   const scene = new THREE.Scene();
   const isPub = kind === 'darts';
   const isBowl = kind === 'bowling';
@@ -30,7 +30,7 @@ export function createTabletopViewer(kind) {
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.42;
+  scene.environmentIntensity = 0.14;
 
   const camera = new THREE.PerspectiveCamera(44, 1, 0.1, 180);
   const playCam = isBowl ? new THREE.Vector3(0, 4.6, 14.2)
@@ -42,8 +42,8 @@ export function createTabletopViewer(kind) {
     : new THREE.Vector3(0, 0, 0.8);
   camera.position.copy(playCam);
 
-  scene.add(new THREE.HemisphereLight(0xfef3c7, 0x1e293b, 1.05));
-  const keyLight = new THREE.DirectionalLight(0xfff7ed, 1.9);
+  scene.add(new THREE.HemisphereLight(0xfef3c7, 0x1e293b, 0.78));
+  const keyLight = new THREE.DirectionalLight(0xfff5e4, 1.3);
   keyLight.position.set(6, 16, 10);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
@@ -205,7 +205,7 @@ export function createTabletopViewer(kind) {
     scene.add(lane);
     // 거터 & 네온 가드레일
     const gutterMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.6 });
-    const neonMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+    const neonMat = new THREE.MeshStandardMaterial({ color: 0x0891b2, emissive: 0x0e7490, emissiveIntensity: 0.35, roughness: 0.4 });
     for (const sx of [-2.75, 2.75]) {
       const gtr = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.2, 24), gutterMat); gtr.position.set(sx, -0.22, -0.8);
       const rail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.25, 24), neonMat); rail.position.set(sx + Math.sign(sx) * 0.38, 0.18, -0.8);
@@ -214,7 +214,7 @@ export function createTabletopViewer(kind) {
     // 핀 데크 백월 네온 사인
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(8, 5, 0.5), new THREE.MeshStandardMaterial({ color: 0x1e1b4b, roughness: 0.5 }));
     backWall.position.set(0, 2.4, -13.2);
-    const neonArch = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.14, 10, 32, Math.PI), new THREE.MeshBasicMaterial({ color: 0xe879f9 }));
+    const neonArch = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.14, 10, 32, Math.PI), new THREE.MeshStandardMaterial({ color: 0xc026d3, emissive: 0x86198f, emissiveIntensity: 0.35, roughness: 0.4 }));
     neonArch.position.set(0, 2.2, -12.8);
     scene.add(backWall, neonArch);
 
@@ -336,25 +336,25 @@ export function createTabletopViewer(kind) {
 
   function makeCardMesh(card, selected = false) {
     const geo = new THREE.BoxGeometry(1.18, 0.04, 1.66);
-    const faceMat = new THREE.MeshStandardMaterial({ map: getCardTex(card), roughness: 0.35, emissive: selected ? 0xfacc15 : 0x000000, emissiveIntensity: selected ? 0.35 : 0 });
-    const backMat = new THREE.MeshStandardMaterial({ map: getCardTex(null), roughness: 0.45 });
-    const edgeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc });
+    const faceMat = new THREE.MeshStandardMaterial({ map: getCardTex(card), roughness: 0.55, emissive: selected ? 0xd97706 : 0x000000, emissiveIntensity: selected ? 0.14 : 0 });
+    const backMat = new THREE.MeshStandardMaterial({ map: getCardTex(null), roughness: 0.6 });
+    const edgeMat = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.6 });
     return shadowed(new THREE.Mesh(geo, [edgeMat, edgeMat, faceMat, backMat, edgeMat, edgeMat]));
   }
 
   function makeMahjongMesh(tile, selected = false) {
     const geo = new THREE.BoxGeometry(0.76, 0.48, 1.04);
-    const faceMat = new THREE.MeshStandardMaterial({ map: getMahjongTex(tile), roughness: 0.25, emissive: selected ? 0xfacc15 : 0x000000, emissiveIntensity: selected ? 0.35 : 0 });
-    const backMat = new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.3 });
-    const sideMat = new THREE.MeshStandardMaterial({ color: 0xfffbeb, roughness: 0.35 });
+    const faceMat = new THREE.MeshStandardMaterial({ map: getMahjongTex(tile), roughness: 0.45, emissive: selected ? 0xd97706 : 0x000000, emissiveIntensity: selected ? 0.14 : 0 });
+    const backMat = new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.45 });
+    const sideMat = new THREE.MeshStandardMaterial({ color: 0xf5f5dc, roughness: 0.5 });
     return shadowed(new THREE.Mesh(geo, [sideMat, sideMat, faceMat, backMat, sideMat, sideMat]));
   }
 
-  const colorIdx = new Map();
+  const colorMap = new Map();
   let colorSeq = 0;
-  function colorOf(id) {
-    if (!colorIdx.has(id)) colorIdx.set(id, COLORS[colorSeq++ % COLORS.length]);
-    return colorIdx.get(id);
+  function getColor(id) {
+    if (!colorMap.has(id)) colorMap.set(id, COLORS[colorSeq++ % COLORS.length]);
+    return colorMap.get(id);
   }
 
   let game = null;
@@ -424,7 +424,7 @@ export function createTabletopViewer(kind) {
       for (const d of g.stuckDarts || []) {
         keep.add(d.id);
         if (!stuckDartMeshes.has(d.id)) {
-          const dm = makeDartMesh(parseInt(colorOf(d.owner).slice(1), 16));
+          const dm = makeDartMesh(parseInt(getColor(d.owner).slice(1), 16));
           dm.position.set(d.x, 2.2 + d.y, 0.18);
           dm.userData.wiggle = 0.4;
           scene.add(dm);
@@ -501,6 +501,11 @@ export function createTabletopViewer(kind) {
       }
     }
 
+    // 플레이어 색상 맵 동기화
+    (g.players || []).forEach((p) => {
+      const col = (p.cosmetics && p.cosmetics.color) || getColor(p.id);
+      colorMap.set(p.id, col);
+    });
     session.renderUI(g);
   }
 
@@ -509,7 +514,7 @@ export function createTabletopViewer(kind) {
   const session = createViewerSession({
     gameKind: kind,
     params,
-    colorOf,
+    colorOf: colorMap,
     sound,
     sfx,
     onSync: sync,
@@ -583,7 +588,7 @@ export function createTabletopViewer(kind) {
     }
   }
 
-  const { composer } = createComposer({ renderer, scene, camera, bloom: [0.38, 0.45, 0.88], fov: [56, 44] });
+  const { composer } = createComposer({ renderer, scene, camera, bloom: [0.16, 0.35, 0.97], fov: [56, 44] });
   const camPos = playCam.clone();
   const clock = new THREE.Timer();
 

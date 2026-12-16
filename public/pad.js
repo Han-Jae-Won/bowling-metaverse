@@ -342,6 +342,14 @@
       $('nameLabel').textContent = msg.name;
       if (msg.game) onGame(msg.game);
     } else if (msg.type === 'game') onGame(msg.game);
+    else if (msg.type === 'rewards') {
+      const rw = msg.rewards && msg.rewards[myId];
+      if (rw) {
+        $('prompt').textContent = `${rw.leveledUp ? `🎉 LEVEL UP Lv.${rw.level}! ` : ''}+${rw.gainXp}XP +${rw.gainCoins}🪙 (${rw.tier.icon}${rw.rating} ${rw.ratingDelta >= 0 ? '+' : ''}${rw.ratingDelta})`;
+        buzz(rw.leveledUp ? [50, 30, 50, 30, 120] : [35, 25, 65]);
+        tapSfx(rw.leveledUp ? 880 : 660, 0.12);
+      }
+    }
     else if (msg.type === 'room') {
       if (msg.viewers === 0) $('prompt').textContent = '📺 게임 화면이 닫혔어요 (나가기 버튼으로 퇴장)';
     } else if (msg.type === 'fx') onFx(msg);
@@ -365,9 +373,10 @@
     const idx = g.players.findIndex((p) => p.id === myId);
     const me = g.players[idx];
     if (!me) return;
-    $('myColor').style.background = COLORS[idx % COLORS.length];
+    $('myColor').style.background = (me.cosmetics && me.cosmetics.color) || COLORS[idx % COLORS.length];
     const scoreText = me.scoreText || `${me.score}점`;
-    $('score').textContent = `${scoreText}${me.place ? ` · ${me.place}등` : ''}`;
+    const lvTag = me.level ? `${me.tier ? me.tier.icon : ''}Lv.${me.level} · ` : '';
+    $('score').textContent = `${lvTag}${scoreText}${me.place ? ` · ${me.place}등` : ''}`;
     const p = g.phase === 'countdown' ? `시작까지 ${Math.max(1, Math.ceil((g.countdownTo - g.now) / 1000))}초…` : me.prompt;
     if ($('prompt').textContent !== p) $('prompt').textContent = p;
     const hot = !!me.hot && g.phase === 'play';

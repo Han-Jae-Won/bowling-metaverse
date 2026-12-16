@@ -1,9 +1,20 @@
 /* WebSocket 연결 도우미: 자동 재연결, 방 재입장, 안전한 방 나가기(leaveAndClose), 서버 시계 맞추기 */
 (function () {
+  function getProfileId() {
+    let id = localStorage.getItem('bowl.profileId');
+    if (!id) {
+      id = 'u_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+      localStorage.setItem('bowl.profileId', id);
+    }
+    return id;
+  }
+  window.getProfileId = getProfileId;
+
   class Net {
-    constructor({ role, room, name, game, onMessage, onStatus }) {
+    constructor({ role, room, name, game, profileId, onMessage, onStatus }) {
       this.role = role;
       this.game = game || null;
+      this.profileId = profileId || (role === 'controller' ? getProfileId() : null);
       this.offset = null;   // 서버 시각 - 내 시각(ms). 왕복이 가장 짧았던 핑 기준
       this.syncs = [];
       this.room = room || '';
@@ -31,7 +42,11 @@
         if (this.closed) { ws.close(); return; }
         this.retry = 0;
         this.onStatus('open');
-        this.send({ type: 'hello', role: this.role, room: this.room, name: this.name, ...(this.game ? { game: this.game } : {}) });
+        this.send({
+          type: 'hello', role: this.role, room: this.room, name: this.name,
+          ...(this.game ? { game: this.game } : {}),
+          ...(this.profileId ? { profileId: this.profileId } : {}),
+        });
         for (let i = 1; i <= 6; i++) setTimeout(() => { if (!this.closed) this.send({ type: 'ping', t: performance.now() }); }, i * 120);
         clearInterval(this.pinger);
         this.pinger = setInterval(() => { if (!this.closed) this.send({ type: 'ping', t: performance.now() }); }, 5000);

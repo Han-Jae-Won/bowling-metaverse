@@ -168,7 +168,7 @@ export function buildScenery(scene, theme, canvasTex) {
       p.position.set(0, 2.25, pz);
       group.add(p);
     }
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.65, 6.6), new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 1.4 }));
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.65, 6.6), new THREE.MeshStandardMaterial({ color: 0x0891b2, emissive: 0x0e7490, emissiveIntensity: 0.35, roughness: 0.4 }));
     bar.position.set(0, 4.5, 7.2);
     group.add(bar);
     group.add(makeGrandstand(0, -13.5, 0, 22));
@@ -293,7 +293,7 @@ export function buildScenery(scene, theme, canvasTex) {
     group.add(floor);
     // 도장 4개 붉은 기둥 + 제등
     const redMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.45 });
-    const lanternMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf97316, emissiveIntensity: 1.3 });
+    const lanternMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, emissive: 0xd97706, emissiveIntensity: 0.45, roughness: 0.6 });
     for (const [px, pz] of [[-10.5, -10.5], [10.5, -10.5], [-10.5, 10.5], [10.5, 10.5]]) {
       const col = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, 8, 12), redMat));
       col.position.set(px, 3.5, pz);
@@ -323,7 +323,7 @@ export function buildScenery(scene, theme, canvasTex) {
     for (let i = 0; i < 8; i++) {
       const side = i < 4 ? -1 : 1;
       const idx = i % 4;
-      const m = new THREE.Mesh(new THREE.BoxGeometry(1.1, 5.5, 1.1), new THREE.MeshStandardMaterial({ color: LANE_COLORS[idx], emissive: LANE_COLORS[idx], emissiveIntensity: 1.2 }));
+      const m = new THREE.Mesh(new THREE.BoxGeometry(1.1, 5.5, 1.1), new THREE.MeshStandardMaterial({ color: LANE_COLORS[idx], emissive: LANE_COLORS[idx], emissiveIntensity: 0.3, roughness: 0.45 }));
       m.position.set(side * (8.5 + idx * 1.4), 2.75, -10.5 + idx * 2.5);
       group.add(m);
       eqBars.push({ m, i });
@@ -474,7 +474,7 @@ export function buildScenery(scene, theme, canvasTex) {
     for (const [cx, cz] of [[-11.5, -11.5], [11.5, -11.5], [-11.5, 11.5], [11.5, 11.5]]) {
       const p = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.65, 3.6, 8), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 })));
       p.position.set(cx, 1.8, cz);
-      const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.55), new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 1.5 }));
+      const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.55), new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 0.35, roughness: 0.4 }));
       orb.position.set(cx, 4.1, cz);
       group.add(p, orb);
       anims.push((t) => { orb.rotation.y = t * 2; orb.position.y = 4.1 + Math.sin(t * 3 + cx) * 0.18; });
@@ -486,10 +486,10 @@ export function buildScenery(scene, theme, canvasTex) {
 
 export function buildCharacter(hexColor, mode, sub) {
   const g = new THREE.Group();
-  const mainMat = new THREE.MeshStandardMaterial({ color: hexColor, roughness: 0.35, metalness: 0.22 });
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xfde2b8, roughness: 0.55 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.4 });
-  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
+  const mainMat = new THREE.MeshStandardMaterial({ color: hexColor, roughness: 0.68, metalness: 0.08 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c79a, roughness: 0.78 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.65 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.65 });
 
   if (mode === 'racing') {
     const chassis = shadowed(new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.38, 1.85), mainMat));
@@ -529,7 +529,7 @@ export function buildCharacter(hexColor, mode, sub) {
     g.add(body, dome);
     g.userData.rotors = rotors;
   } else if (mode === 'breakout' || mode === 'pinball') {
-    const pad = shadowed(new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.48, 0.68), new THREE.MeshStandardMaterial({ color: hexColor, emissive: hexColor, emissiveIntensity: 0.5, metalness: 0.4, roughness: 0.2 })));
+    const pad = shadowed(new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.48, 0.68), new THREE.MeshStandardMaterial({ color: hexColor, emissive: hexColor, emissiveIntensity: 0.16, metalness: 0.2, roughness: 0.42 })));
     pad.position.y = 0.32;
     const capL = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.5, 12), whiteMat); capL.position.set(-1.65, 0.32, 0);
     const capR = capL.clone(); capR.position.x = 1.65;
@@ -611,12 +611,83 @@ export function buildCharacter(hexColor, mode, sub) {
 
   // 머리 위 상태 아이콘(폭탄/요리/화물/공)
   const prop = new THREE.Mesh(
-    new THREE.SphereGeometry(0.34, 12, 10),
-    new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.7 }),
+    new THREE.SphereGeometry(0.32, 12, 10),
+    new THREE.MeshStandardMaterial({ color: 0xeab308, emissive: 0xa16207, emissiveIntensity: 0.22, roughness: 0.5 }),
   );
   prop.position.set(0, 2.2, 0);
   prop.visible = false;
   g.add(prop);
   g.userData.prop = prop;
   return g;
+}
+
+/** 3D 꾸미기 장착 (모자 + 발밑 오라 링) */
+export function attachCosmetics(root, cosmetics, hatY = 1.72) {
+  if (!cosmetics || root.userData.cosmeticsApplied) return;
+  root.userData.cosmeticsApplied = true;
+  const hat = cosmetics.hat;
+  if (hat && hat !== 'none') {
+    const hGrp = new THREE.Group();
+    hGrp.position.y = hatY;
+    if (hat === 'crown') {
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.24, 6), new THREE.MeshStandardMaterial({ color: 0xeab308, emissive: 0x854d0e, emissiveIntensity: 0.18, metalness: 0.5, roughness: 0.35 }));
+      hGrp.add(band);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 4), band.material);
+        tip.position.set(Math.cos(a) * 0.24, 0.18, Math.sin(a) * 0.24);
+        hGrp.add(tip);
+      }
+    } else if (hat === 'tophat') {
+      const dark = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.55 });
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.06, 16), dark);
+      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.26, 0.48, 14), dark); cyl.position.y = 0.24;
+      const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.08, 14), new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.5 })); rib.position.y = 0.08;
+      hGrp.add(brim, cyl, rib);
+    } else if (hat === 'halo') {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.055, 8, 24), new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xca8a04, emissiveIntensity: 0.45, roughness: 0.35 }));
+      ring.rotation.x = Math.PI / 2; ring.position.y = 0.28;
+      hGrp.add(ring);
+    } else if (hat === 'horns') {
+      const red = new THREE.MeshStandardMaterial({ color: 0xb91c1c, emissive: 0x450a0a, emissiveIntensity: 0.15, roughness: 0.55 });
+      for (const sx of [-0.2, 0.2]) {
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.36, 8), red);
+        horn.position.set(sx, 0.12, 0); horn.rotation.z = -sx * 2.2;
+        hGrp.add(horn);
+      }
+    } else if (hat === 'headset') {
+      const neo = new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x0e7490, emissiveIntensity: 0.35, roughness: 0.4 });
+      const arc = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.05, 8, 16, Math.PI), neo);
+      arc.position.y = -0.18;
+      hGrp.add(arc);
+    } else if (hat === 'wizard') {
+      const purp = new THREE.MeshStandardMaterial({ color: 0x6d28d9, emissive: 0x4c1d95, emissiveIntensity: 0.35 });
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.54, 0.05, 16), purp);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.72, 12), purp); cone.position.y = 0.36;
+      hGrp.add(brim, cone);
+    } else if (hat === 'flower') {
+      const cols = [0xf472b6, 0xfacc15, 0xfb7185, 0x4ade80, 0x38bdf8];
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const fl = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), new THREE.MeshStandardMaterial({ color: cols[i % cols.length], emissive: cols[i % cols.length], emissiveIntensity: 0.3 }));
+        fl.position.set(Math.cos(a) * 0.32, 0.04, Math.sin(a) * 0.32);
+        hGrp.add(fl);
+      }
+    }
+    root.add(hGrp);
+  }
+
+  const aura = cosmetics.aura;
+  if (aura && aura !== 'none') {
+    const col = cosmetics.auraHex ? parseInt(cosmetics.auraHex.slice(1), 16) : 0xfacc15;
+    const auraMesh = new THREE.Mesh(
+      new THREE.RingGeometry(0.68, 0.92, 24),
+      new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide, transparent: true, opacity: 0.72 }),
+    );
+    auraMesh.rotation.x = -Math.PI / 2;
+    auraMesh.position.y = 0.06;
+    root.add(auraMesh);
+    root.userData.auraMesh = auraMesh;
+    root.userData.auraRainbow = aura === 'rainbow';
+  }
 }

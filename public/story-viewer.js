@@ -10,25 +10,25 @@ import {
   COLORS, $, isLowQuality, esc, angLerp, shadowed,
   createRenderer, createComposer, makeCanvasTex, createViewerSession,
 } from './viewer-common.js';
-import { buildSkyDome } from './genre-art.js';
+import { buildSkyDome, attachCosmetics } from './genre-art.js';
 
 export function createStoryViewer(theme) {
   const params = new URLSearchParams(location.search);
   const LOW = isLowQuality(params);
 
-  const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: theme.exposure || 1.12 });
+  const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: theme.exposure || 0.98 });
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(theme.bg || 0x0b101a);
   scene.fog = new THREE.FogExp2(theme.fog || theme.bg || 0x0b101a, theme.fogDensity || 0.018);
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = theme.envIntensity ?? 0.35;
+  scene.environmentIntensity = theme.envIntensity ?? 0.15;
 
   const camera = new THREE.PerspectiveCamera(40, 1, 0.2, 200);
   camera.position.set(0, 16, 16);
 
-  scene.add(new THREE.HemisphereLight(theme.hemiSky || 0xcbd5e1, theme.hemiGround || 0x1e293b, 0.95));
-  const dir = new THREE.DirectionalLight(theme.sunColor || 0xfff1d6, theme.sunIntensity || 2.1);
+  scene.add(new THREE.HemisphereLight(theme.hemiSky || 0xcbd5e1, theme.hemiGround || 0x1e293b, 0.78));
+  const dir = new THREE.DirectionalLight(theme.sunColor || 0xfff1d6, Math.min(theme.sunIntensity || 1.45, 1.55));
   dir.position.set(10, 22, 12);
   dir.castShadow = true;
   dir.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
@@ -101,8 +101,8 @@ export function createStoryViewer(theme) {
   const fxList = [];
 
   const shotGeo = new THREE.SphereGeometry(0.22, 10, 8);
-  const heroShotMat = new THREE.MeshStandardMaterial({ color: theme.shotColor || 0x38bdf8, emissive: theme.shotColor || 0x38bdf8, emissiveIntensity: 2.2 });
-  const enemyShotMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xe11d48, emissiveIntensity: 2.4 });
+  const heroShotMat = new THREE.MeshStandardMaterial({ color: theme.shotColor || 0x38bdf8, emissive: theme.shotColor || 0x38bdf8, emissiveIntensity: 0.65, roughness: 0.35 });
+  const enemyShotMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xe11d48, emissiveIntensity: 0.7, roughness: 0.35 });
 
   function spawnRingFx(x, z, color, maxR = 2.8, dur = 0.35) {
     const m = new THREE.Mesh(
@@ -129,10 +129,11 @@ export function createStoryViewer(theme) {
       if (!p.connected && lobby) return;
       const key = p.id || p.name;
       seenH.add(key);
-      const col = playerColor(key, i);
+      const col = (p.cosmetics && p.cosmetics.color) || playerColor(key, i);
       let h = heroes.get(key);
       if (!h) {
         const root = theme.buildHero({ THREE, col, shadowed });
+        if (p.cosmetics) attachCosmetics(root, p.cosmetics, 1.52);
         scene.add(root);
         h = { root, x: p.x ?? 0, z: p.z ?? 8, tx: p.x ?? 0, tz: p.z ?? 8, h: p.h ?? Math.PI, th: p.h ?? Math.PI };
         h.label = document.createElement('div');
@@ -321,7 +322,7 @@ export function createStoryViewer(theme) {
     }
   }
 
-  const { composer } = createComposer({ renderer, scene, camera, bloom: [0.46, 0.5, 0.85], fov: [56, 40] });
+  const { composer } = createComposer({ renderer, scene, camera, bloom: [0.2, 0.38, 0.95], fov: [56, 40] });
   const camPos = new THREE.Vector3(0, 16, 16), camTarget = new THREE.Vector3(0, 0, 0);
   const clock = new THREE.Timer();
   const tmpV = new THREE.Vector3();
@@ -348,6 +349,10 @@ export function createStoryViewer(theme) {
       h.root.rotation.y = h.h;
       h.root.scale.set(1 + lp * 0.15, 1 - lp * 0.1, 1 + lp * 0.15);
       h.root.visible = p.alive !== false && (!p.inv || Math.sin(t * 22) > -0.3);
+      if (h.root.userData.auraMesh) {
+        h.root.userData.auraMesh.rotation.z = t * 2.2;
+        if (h.root.userData.auraRainbow) h.root.userData.auraMesh.material.color.setHSL((t * 0.4) % 1, 0.9, 0.6);
+      }
     }
     for (const e of enemies.values()) {
       e.x += (e.tx - e.x) * kPos; e.z += (e.tz - e.z) * kPos;

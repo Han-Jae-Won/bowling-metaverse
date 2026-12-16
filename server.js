@@ -17,6 +17,7 @@ const path = require('path');
 const { WebSocketServer } = require('ws');
 const QRCode = require('qrcode');
 const { RoomManager } = require('./src/rooms');
+const { ProfileStore, COSMETICS, TIERS } = require('./src/profile');
 
 const PORT = Number(process.env.PORT || 3000);
 const HTTPS_PORT = Number(process.env.HTTPS_PORT ?? 3443);
@@ -75,7 +76,15 @@ function safeDecode(s) {
   try { return decodeURIComponent(s); } catch { return null; }
 }
 
-async function handleHttp(req, res, rooms) {
+function readBody(req) {
+  return new Promise((resolve) => {
+    let data = '';
+    req.on('data', (ch) => { if (data.length < 16384) data += ch; });
+    req.on('end', () => { try { resolve(JSON.parse(data || '{}')); } catch { resolve({}); } });
+  });
+}
+
+async function handleHttp(req, res, rooms, profiles) {
   const url = new URL(req.url, 'http://x');
 
   if (url.pathname === '/qr.svg') {
@@ -98,6 +107,43 @@ async function handleHttp(req, res, rooms) {
     const kind = url.searchParams.get('game') || null;
     res.writeHead(200, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store' });
     return res.end(JSON.stringify({ rooms: rooms.listRooms(kind) }));
+  }
+
+  if (url.pathname === '/api/profile' && req.method === 'GET') {
+    const id = url.searchParams.get('id') || '';
+    const name = url.searchParams.get('name') || '';
+    const p = profiles.getOrCreate(id, name);
+    if (!p) { res.writeHead(400, { 'Content-Type': MIME['.json'] }); return res.end(JSON.stringify({ error: 'bad id' })); }
+    res.writeHead(200, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify({ profile: profiles.publicView(p), catalog: COSMETICS, tiers: TIERS }));
+  }
+
+  if (url.pathname === '/api/profile/buy' && req.method === 'POST') {
+    const body = await readBody(req);
+    const out = profiles.buy(body.id, body.slot, body.itemId);
+    res.writeHead(out.ok ? 200 : 400, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify(out));
+  }
+
+  if (url.pathname === '/api/profile/equip' && req.method === 'POST') {
+    const body = await readBody(req);
+    const out = profiles.equip(body.id, body.slot, body.itemId);
+    res.writeHead(out.ok ? 200 : 400, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify(out));
+  }
+
+  if (url.pathname === '/api/profile/rename' && req.method === 'POST') {
+    const body = await readBody(req);
+    const p = profiles.getOrCreate(body.id, body.name);
+    if (!p) { res.writeHead(400, { 'Content-Type': MIME['.json'] }); return res.end(JSON.stringify({ ok: false })); }
+    profiles.scheduleSave();
+    res.writeHead(200, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify({ ok: true, profile: profiles.publicView(p) }));
+  }
+
+  if (url.pathname === '/api/leaderboard') {
+    res.writeHead(200, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify({ leaderboard: profiles.leaderboard(20), tiers: TIERS }));
   }
 
   if (url.pathname === '/healthz') { res.writeHead(200); return res.end('ok'); }
@@ -138,8 +184,8 @@ async function handleHttp(req, res, rooms) {
   });
 }
 
-const makeHandler = (rooms) => (req, res) => {
-  handleHttp(req, res, rooms).catch((e) => {
+const makeHandler = (rooms, profiles) => (req, res) => {
+  handleHttp(req, res, rooms, profiles).catch((e) => {
     console.error(e);
     if (!res.headersSent) res.writeHead(500);
     res.end();
@@ -169,11 +215,12 @@ function attachWs(server, rooms) {
   return wss;
 }
 
-async function start({ port = PORT, httpsPort = HTTPS_PORT, quiet = false } = {}) {
-  const rooms = new RoomManager();
+async function start({ port = PORT, httpsPort = HTTPS_PORT, quiet = false, profileFile = path.join(__dirname, 'data', 'profiles.json') } = {}) {
+  const profiles = new ProfileStore(profileFile);
+  const rooms = new RoomManager({ profiles });
   const servers = [];
 
-  const onRequest = makeHandler(rooms);
+  const onRequest = makeHandler(rooms, profiles);
   const httpServer = http.createServer(onRequest);
   attachWs(httpServer, rooms);
   await new Promise((r) => httpServer.listen(port, r));

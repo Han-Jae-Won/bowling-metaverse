@@ -212,7 +212,12 @@ export function createViewerSession({
         refreshOpenRooms();
       } else if (m.type === 'game') {
         currentGame = m.game;
-        onSync(m.game);
+        try {
+          onSync(m.game);
+        } catch (e) {
+          console.error('onSync error:', e);
+          try { renderUI(m.game); } catch {}
+        }
       } else if (m.type === 'fx') {
         onFx(m);
       } else if (m.type === 'error') {
@@ -359,7 +364,7 @@ export function createViewerSession({
   function paintKbHud(g) {
     if (!kbNet || !g) return;
     const me = g.players.find((p) => p.id === kbId);
-    kbHud.classList.toggle('hidden', g.phase === 'lobby');
+    kbHud.classList.toggle('hidden', g.phase !== 'play' && g.phase !== 'countdown');
     if (g.buttons) {
       kbHud.querySelector('.ka').textContent = g.buttons.A || 'A';
       kbHud.querySelector('.kb').textContent = g.buttons.B || 'B';
@@ -473,6 +478,12 @@ export function createViewerSession({
   }
 
   let lastResultHtml = '';
+  const getCol = (id) => {
+    if (!colorOf) return '#888';
+    if (typeof colorOf === 'function') return colorOf(id) || '#888';
+    if (typeof colorOf.get === 'function') return colorOf.get(id) || '#888';
+    return '#888';
+  };
 
   function renderUI(g) {
     const lobby = g.phase === 'lobby';
@@ -481,7 +492,10 @@ export function createViewerSession({
     if (feed) feed.classList.toggle('hidden', lobby);
     const humans = g.players.filter((p) => p.connected && !p.bot);
     $('lobbyPlayers').innerHTML = humans.length
-      ? humans.map((p) => `<span><i style="background:${colorOf.get(p.id) || '#888'}"></i>${esc(p.name)}</span>`).join('')
+      ? humans.map((p) => {
+          const lv = p.level ? ` <small style="color:#fbbf24">${p.tier ? p.tier.icon : ''}Lv.${p.level}</small>` : '';
+          return `<span><i style="background:${(p.cosmetics && p.cosmetics.color) || getCol(p.id)}"></i>${esc(p.name)}${lv}</span>`;
+        }).join('')
       : '<span>참가자 대기 중 (혼자서도 NPC와 바로 시작 가능!)</span>';
     $('startBtn').disabled = !humans.length;
     $('startBtn').textContent = humans.length === 1 ? '▶ NPC와 시작' : '▶ 시작';
@@ -501,12 +515,20 @@ export function createViewerSession({
       : g.players.slice().sort((a, b) => a.place - b.place);
 
     $('board').innerHTML = ranked
-      .map((p) => `<li style="${p.connected ? '' : 'opacity:.4'}"><i style="background:${colorOf.get(p.id || p.name) || '#888'}"></i><span>${esc(p.name)}</span><b>${p.score}</b></li>`)
+      .map((p) => `<li style="${p.connected ? '' : 'opacity:.4'}"><i style="background:${(p.cosmetics && p.cosmetics.color) || getCol(p.id || p.name)}"></i><span>${esc(p.name)}</span><b>${p.score}</b></li>`)
       .join('');
     if (g.phase === 'result') {
       $('result').classList.remove('hidden');
       const headline = g.message || `🏆 ${ranked[0] ? ranked[0].name : ''}`;
-      const html = `<h2>${esc(headline)}</h2><ol>${ranked.map((p) => `<li>${esc(p.name)} <b>${formatResult(p)}</b></li>`).join('')}</ol><div class="result-actions"><button class="start" id="again">▶ 한 판 더</button><button class="sub" id="toLobby">↺ 대기실로</button><button class="sub exit" id="exitResult">나가기</button></div>`;
+      const rws = g.matchRewards || {};
+      const rows = ranked.map((p) => {
+        const rw = rws[p.id];
+        const bonus = rw
+          ? `<div style="font-size:.76em;color:#cbd5e1;margin-top:2px">+${rw.gainXp} XP · +${rw.gainCoins}🪙 · ${rw.tier.icon}${rw.rating}(${rw.ratingDelta >= 0 ? '+' : ''}${rw.ratingDelta})${rw.leveledUp ? ` <span style="color:#facc15;font-weight:900">🎉 LEVEL UP! Lv.${rw.level}</span>` : ''}${rw.streak >= 2 ? ` <span style="color:#fb923c">🔥${rw.streak}연승</span>` : ''}${rw.missionDone && rw.missionDone.length ? ` <span style="color:#4ade80">✅미션완료!</span>` : ''}</div>`
+          : '';
+        return `<li><div>${esc(p.name)} <b>${formatResult(p)}</b>${bonus}</div></li>`;
+      }).join('');
+      const html = `<h2>${esc(headline)}</h2><ol>${rows}</ol><div class="result-actions"><button class="start" id="again">▶ 한 판 더</button><button class="sub" id="toLobby">↺ 대기실로</button><button class="sub exit" id="exitResult">나가기</button></div>`;
       if (html !== lastResultHtml) {
         lastResultHtml = html;
         $('result').innerHTML = html;

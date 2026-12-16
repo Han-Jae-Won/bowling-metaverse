@@ -1,4 +1,4 @@
-# 🎳 볼링 메타버스 (1단계: 휴대폰 스윙 인식 프로토타입)
+# 🎳 볼링 메타버스 (2단계: 3D 레인 + 물리)
 
 휴대폰을 볼링공처럼 쥐고 팔을 흔들면, 모션 센서로 스윙을 인식해 **속도·방향·회전**을 WebSocket 서버로 보내고,
 게임 화면(PC 또는 다른 휴대폰 브라우저)에서 공이 굴러갑니다. 서버는 처음부터 **방(room) 단위**라서 여러 명이 같은 방에 들어올 수 있어요.
@@ -57,7 +57,8 @@ server.js            HTTP/HTTPS 서버, 정적 파일, QR, WebSocket 연결
 src/rooms.js         방 관리와 메시지 프로토콜 (3단계 차례/점수 로직이 들어갈 곳)
 public/swing.js      스윙 인식기 (브라우저/Node 공용, 테스트 있음)
 public/controller.*  휴대폰 컨트롤러
-public/viewer.*      게임 화면 (지금은 임시 2D 레인, 2단계에서 3D + 물리)
+public/viewer.*      게임 화면 (three.js 3D 레인, 카메라, 핀 상태 표시)
+public/physics.mjs   레인 물리 (cannon-es: 공, 핀 10개, 거터, 피트, 쓰러진 핀 판정). 브라우저/Node 공용
 public/net.js        WebSocket 자동 재연결
 test/                node --test 테스트
 ```
@@ -68,6 +69,22 @@ test/                node --test 테스트
 - 받기: `welcome {id, room, history}`, `room {players, viewers}`, `aim`, `state`, `throw {player, name, n, data}`, `error {code, message}`, `pong`
 
 뷰어가 방 코드 없이 들어오면 새 방(4글자)이 만들어지고, 모두 나가면 방이 지워져요. 한 방 최대 8명.
+
+## 3D 레인과 물리 (2단계)
+
+- 3D는 [three.js](https://threejs.org), 물리는 [cannon-es](https://github.com/pmndrs/cannon-es). 서버가 `node_modules`에서 `/vendor/…`로 바로 내려줘서 인터넷이 없는 와이파이에서도 돌아가요.
+- 레인 규격은 실제와 같아요: 길이 18.29m, 폭 1.054m, 공 15파운드(6.8kg, 지름 21.8cm), 핀 높이 38.1cm, 핀 간격 30.5cm.
+- 투구 값은 서버에서 온 그대로 써요: 속도(m/s) → 공 속도, 방향(°) → 출발 각도, 조준(-1~1) → 파울라인에서 서는 위치, 회전(°/s) → 공의 옆회전.
+- **훅**은 가짜 힘이 아니라 마찰로 생겨요. 레인 앞 12.2m는 기름이 있어서 공이 미끄러지고(μ 0.04), 그 뒤는 말라서(μ 0.2) 옆회전이 레인을 붙잡아 휘어요. 회전이 +면 오른쪽, -면 왼쪽으로 휩니다.
+- 핀이 30° 넘게 기울거나 거터/피트로 떨어지면 쓰러진 것으로 셉니다. 모든 핀이 멈추면 결과(배너, 투구 기록의 "결과" 칸, 오른쪽 위 핀 지도)가 나와요.
+- 휴대폰 없이 확인하려면 게임 화면 브라우저 콘솔에서 `__viewer.throw({ speed: 8, angle: 0, spin: 300, aim: -0.3 })`.
+- 감도 값(기름 길이, 마찰, 회전 배율)은 `public/physics.mjs`의 `DIM`에 모여 있어요. 4단계 실기기 테스트에서 조정합니다.
+- 방향 1°가 핀 앞에서 약 30cm 차이라서, 실제 볼링처럼 방향에 아주 민감해요.
+
+### 3단계에서 이어 붙일 곳
+
+- 투구가 끝나면 `window`에 `bowling:result` 이벤트가 나가요: `{ throw, knocked, standing[10], gutter, before }`.
+- `sim.resetPins(standing)` 으로 남은 핀만 세울 수 있어요(프레임의 두 번째 투구). 지금은 매 투구 새로 10핀을 세웁니다.
 
 ## 환경 변수
 

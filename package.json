@@ -1,7 +1,7 @@
 {
   "name": "bowling-metaverse",
   "version": "0.1.0",
-  "description": "휴대폰 모션으로 던지는 멀티플레이 볼링 (1단계: 스윙 인식 프로토타입)",
+  "description": "휴대폰 모션으로 던지는 멀티플레이 볼링 (2단계: 3D 레인 + 물리)",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -9,8 +9,10 @@
   },
   "license": "UNLICENSED",
   "dependencies": {
+    "cannon-es": "^0.20.0",
     "qrcode": "^1.5.4",
     "selfsigned": "^5.5.0",
+    "three": "^0.187.0",
     "ws": "^8.23.2"
   },
   "private": true,

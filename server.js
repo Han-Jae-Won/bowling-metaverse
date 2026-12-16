@@ -23,9 +23,17 @@ const HTTPS_PORT = Number(process.env.HTTPS_PORT ?? 3443);
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const CERT_DIR = path.join(__dirname, '.cert');
 
+// 브라우저에서 쓰는 라이브러리(node_modules에서 바로 제공, 인터넷 없는 LAN에서도 동작)
+const VENDOR = {
+  '/vendor/three.module.js': path.join(path.dirname(require.resolve('three')), 'three.module.js'),
+  '/vendor/three.core.js': path.join(path.dirname(require.resolve('three')), 'three.core.js'),
+  '/vendor/cannon-es.js': path.join(path.dirname(require.resolve('cannon-es')), 'cannon-es.js'),
+};
+
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
@@ -82,6 +90,14 @@ async function handleHttp(req, res) {
   }
 
   if (url.pathname === '/healthz') { res.writeHead(200); return res.end('ok'); }
+
+  if (VENDOR[url.pathname]) {
+    return fs.readFile(VENDOR[url.pathname], (err, data) => {
+      if (err) { res.writeHead(404); return res.end('not found'); }
+      res.writeHead(200, { 'Content-Type': MIME['.js'], 'Cache-Control': 'public, max-age=86400' });
+      res.end(data);
+    });
+  }
 
   let rel = decodeURIComponent(url.pathname);
   if (rel === '/') rel = '/index.html';

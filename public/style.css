@@ -51,6 +51,14 @@ input:not([type]), input[type=text] {
   position: absolute; top: 24px; left: 50%; transform: translateX(-50%);
   background: rgba(0,0,0,.75); padding: 12px 24px; border-radius: 12px; font-size: 1.6em; font-weight: 700;
 }
+.pinmap {
+  position: absolute; right: 14px; top: 14px; width: 96px; height: 84px;
+  background: rgba(0,0,0,.55); border-radius: 10px;
+}
+.pinmap i { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #f9fafb; box-shadow: inset 0 -3px 0 #dc2626; transition: opacity .3s; }
+.pinmap i.down { opacity: .15; box-shadow: none; }
+.gl-error { position: absolute; inset: 40% 10% auto; text-align: center; background: #3f1d1d; padding: 16px; border-radius: 12px; }
+.log td.res { font-weight: 700; color: #fbbf24; }
 .viewer aside { background: #0b1220; padding: 16px; overflow: auto; }
 .roombox { text-align: center; }
 .roombox .code { font-size: 3em; font-weight: 800; letter-spacing: .15em; color: #f97316; }
@@ -65,4 +73,5 @@ input:not([type]), input[type=text] {
 @media (max-width: 800px) {
   .viewer main { grid-template-columns: 1fr; grid-template-rows: 45vh auto; height: auto; }
   .roombox img { width: 140px; height: 140px; }
+  .pinmap { transform: scale(.7); transform-origin: top right; right: 8px; top: 8px; }
 }

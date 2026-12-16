@@ -11,39 +11,38 @@ import {
   createRenderer, createComposer, makeCanvasTex, createViewerSession,
 } from './viewer-common.js';
 import { buildSkyDome, attachCosmetics } from './genre-art.js';
+import { lightPreset, applyNaturalLight, naturalize, buildPerson, surf, waterMaterial, wrapPerson, metal, cloth, glow } from './natural.js';
+import { lumpy } from './viewer-common.js';
 
 export function createStoryViewer(theme) {
   const params = new URLSearchParams(location.search);
   const LOW = isLowQuality(params);
 
-  const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: theme.exposure || 0.98 });
+  // 자연광 프리셋(theme.light: day/dusk/night/indoor). 테마 값으로 조금 조정 가능
+  const LIGHT = { ...lightPreset({ light: theme.light || 'night' }), ...(theme.lightOverride || {}) };
+  const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: LIGHT.exposure });
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(theme.bg || 0x0b101a);
-  scene.fog = new THREE.FogExp2(theme.fog || theme.bg || 0x0b101a, theme.fogDensity || 0.018);
+  scene.background = new THREE.Color(LIGHT.fog);
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = theme.envIntensity ?? 0.15;
 
   const camera = new THREE.PerspectiveCamera(40, 1, 0.2, 200);
   camera.position.set(0, 16, 16);
-
-  scene.add(new THREE.HemisphereLight(theme.hemiSky || 0xcbd5e1, theme.hemiGround || 0x1e293b, 0.78));
-  const dir = new THREE.DirectionalLight(theme.sunColor || 0xfff1d6, Math.min(theme.sunIntensity || 1.45, 1.55));
-  dir.position.set(10, 22, 12);
-  dir.castShadow = true;
-  dir.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
-  Object.assign(dir.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, near: 4, far: 60 });
-  scene.add(dir);
+  applyNaturalLight(scene, renderer, LIGHT, { low: LOW, extent: 22 });
 
   const canvasTex = makeCanvasTex(renderer, true);
-  const baseBg = new THREE.Color(theme.bg || 0x0b101a);
+  const L = theme.light || 'night';
   const skyUpdate = buildSkyDome(scene, {
     kind: theme.kind,
-    skyGrad: [baseBg.clone().multiplyScalar(1.9).getHex(), baseBg.getHex(), baseBg.clone().multiplyScalar(0.35).getHex()],
-    stars: true,
-    moon: theme.kind !== 'escape' && theme.kind !== 'space',
+    skyGrad: LIGHT.sky,
+    stars: L === 'night' && theme.kind !== 'escape',
+    moon: L === 'night' && theme.kind !== 'space',
+    sun: L === 'day' || L === 'dusk',
+    clouds: L === 'day' || L === 'dusk',
   });
-  const envUpdate = theme.buildEnv ? theme.buildEnv({ THREE, scene, canvasTex, shadowed, LOW }) : null;
+  const ctx = { THREE, scene, canvasTex, shadowed, LOW, buildPerson, surf, waterMaterial, lumpy, wrapPerson, metal, cloth, glow };
+  const envUpdate = theme.buildEnv ? theme.buildEnv(ctx) : null;
+  naturalize(scene);
   const particles = [];
   const partGeo = new THREE.DodecahedronGeometry(0.18, 0);
   function spawnParticles(x, y, z, color, count = 10, speed = 6) {
@@ -132,8 +131,8 @@ export function createStoryViewer(theme) {
       const col = (p.cosmetics && p.cosmetics.color) || playerColor(key, i);
       let h = heroes.get(key);
       if (!h) {
-        const root = theme.buildHero({ THREE, col, shadowed });
-        if (p.cosmetics) attachCosmetics(root, p.cosmetics, 1.52);
+        const root = theme.buildHero({ ...ctx, col });
+        if (p.cosmetics) attachCosmetics(root, p.cosmetics, root.userData.hatY || 1.52);
         scene.add(root);
         h = { root, x: p.x ?? 0, z: p.z ?? 8, tx: p.x ?? 0, tz: p.z ?? 8, h: p.h ?? Math.PI, th: p.h ?? Math.PI };
         h.label = document.createElement('div');
@@ -156,8 +155,8 @@ export function createStoryViewer(theme) {
       let o = enemies.get(e.id);
       if (!o) {
         const root = e.boss
-          ? theme.buildBoss({ THREE, shadowed })
-          : theme.buildEnemy({ THREE, kind: e.kind, shadowed });
+          ? theme.buildBoss({ ...ctx })
+          : theme.buildEnemy({ ...ctx, kind: e.kind });
         scene.add(root);
         o = { root, x: e.x, z: e.z, tx: e.x, tz: e.z, h: e.h, th: e.h, boss: e.boss };
         enemies.set(e.id, o);
@@ -172,7 +171,7 @@ export function createStoryViewer(theme) {
       seenI.add(it.id);
       let o = items.get(it.id);
       if (!o) {
-        const root = theme.buildItem({ THREE, kind: it.kind, shadowed });
+        const root = theme.buildItem({ ...ctx, kind: it.kind });
         scene.add(root);
         o = { root, x: it.x, z: it.z, tx: it.x, tz: it.z };
         items.set(it.id, o);
@@ -322,15 +321,34 @@ export function createStoryViewer(theme) {
     }
   }
 
-  const { composer } = createComposer({ renderer, scene, camera, bloom: [0.2, 0.38, 0.95], fov: [56, 40] });
+  const { composer } = createComposer({ renderer, scene, camera, bloom: LIGHT.bloom, fov: [56, 40] });
   const camPos = new THREE.Vector3(0, 16, 16), camTarget = new THREE.Vector3(0, 0, 0);
   const clock = new THREE.Timer();
   const tmpV = new THREE.Vector3();
 
+  // 걷기: 이동 속도에 맞춰 팔다리 흔들기(사람 모델에만)
+  function walk(root, o, dt, t) {
+    const lim = root.userData.limbs;
+    if (!lim) return;
+    const px = o.wx ?? o.x, pz = o.wz ?? o.z;
+    const sp = Math.hypot(o.x - px, o.z - pz) / Math.max(dt, 1e-3);
+    o.wx = o.x; o.wz = o.z;
+    o.sp = (o.sp || 0) + (Math.min(sp, 8) - (o.sp || 0)) * Math.min(1, dt * 8);
+    o.ph = (o.ph || 0) + dt * (4 + o.sp * 2.2);
+    const a = Math.min(0.75, o.sp * 0.16);
+    const sw = Math.sin(o.ph) * a;
+    lim.legL.rotation.x = sw; lim.legR.rotation.x = -sw;
+    lim.armL.rotation.x = lim.holdL ? -0.9 : -sw * 0.8;
+    lim.armR.rotation.x = lim.holdR ? -1.2 + sw * 0.1 : sw * 0.8;
+    if (root.userData.zombieArms) { lim.armL.rotation.x = -1.4 + sw * 0.15; lim.armR.rotation.x = -1.4 - sw * 0.15; }
+  }
+
+  let natT = 0;
   function loop() {
     clock.update();
     const dt = Math.min(0.05, clock.getDelta());
     const t = clock.getElapsed();
+    if (t - natT > 1) { natT = t; naturalize(scene); }
     const kPos = 1 - Math.exp(-dt * 24);
     const kAng = 1 - Math.exp(-dt * 20);
 
@@ -347,6 +365,8 @@ export function createStoryViewer(theme) {
       const y = p.jump ? 1.1 : Math.abs(Math.sin(t * 7 + h.x)) * 0.06 + lp * 0.16;
       h.root.position.set(h.x + Math.sin(h.h) * lp * 0.45, y, h.z + Math.cos(h.h) * lp * 0.45);
       h.root.rotation.y = h.h;
+      walk(h.root, h, dt, t);
+      if (h.root.userData.tick) h.root.userData.tick(t);
       h.root.scale.set(1 + lp * 0.15, 1 - lp * 0.1, 1 + lp * 0.15);
       h.root.visible = p.alive !== false && (!p.inv || Math.sin(t * 22) > -0.3);
       if (h.root.userData.auraMesh) {
@@ -359,6 +379,8 @@ export function createStoryViewer(theme) {
       e.h = angLerp(e.h, e.th, kAng);
       e.root.position.set(e.x, e.boss ? Math.sin(t * 3) * 0.25 : Math.abs(Math.sin(t * 6 + e.x)) * 0.08, e.z);
       e.root.rotation.y = e.h;
+      walk(e.root, e, dt, t);
+      if (e.root.userData.tick) e.root.userData.tick(t);
     }
     for (const it of items.values()) {
       it.x += (it.tx - it.x) * kPos; it.z += (it.tz - it.z) * kPos;
@@ -415,7 +437,7 @@ export function createStoryViewer(theme) {
     const w = innerWidth, h = innerHeight;
     for (const hr of heroes.values()) {
       const vis = hr.root.visible;
-      tmpV.set(hr.x, 1.55, hr.z).project(camera);
+      tmpV.set(hr.x, hr.root.userData.labelY || 1.55, hr.z).project(camera);
       hr.label.style.display = vis && tmpV.z < 1 ? '' : 'none';
       if (vis) { hr.label.style.left = `${(tmpV.x * 0.5 + 0.5) * w}px`; hr.label.style.top = `${(-tmpV.y * 0.5 + 0.5) * h}px`; }
     }

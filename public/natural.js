@@ -412,8 +412,33 @@ export const surf = {
 /** 물 표면 재질(반사 + 잔물결). 반환된 재질의 userData.tick(t)로 물결을 흘린다 */
 export function waterMaterial(canvasTex, { color = 0x2d6378, repeat = 10 } = {}) {
   const bump = canvasTex(256, 256, surf.ripples(), { repeat: [repeat, repeat], srgb: false });
-  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.12, metalness: 0.05, bumpMap: bump, bumpScale: 0.6, transparent: true, opacity: 0.94 });
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.32, metalness: 0.0, bumpMap: bump, bumpScale: 0.5, envMapIntensity: 0.15 });
   m.userData.tick = (t) => { bump.offset.set(t * 0.01, t * 0.006); };
   touched.add(m);
+  return m;
+}
+
+/**
+ * 스토리 게임용: 사람 모델을 감싼 그룹(바깥 그룹의 크기는 게임이 애니메이션에 쓰므로 안쪽에서 축소)
+ * 반환 { g, p, head } — head는 머리 기준 좌표(모자·투구 붙이기)
+ */
+export function wrapPerson(col, scale = 0.82, opts = {}) {
+  const g = new THREE.Group();
+  const p = buildPerson(col, opts);
+  p.scale.setScalar(scale);
+  g.add(p);
+  g.userData.limbs = p.userData.limbs;
+  g.userData.hatY = p.userData.headTop * scale - 0.05;
+  g.userData.labelY = p.userData.headTop * scale + 0.25;
+  return { g, p, head: p.userData.head, limbs: p.userData.limbs };
+}
+
+/** 금속 재질 바로 만들기 */
+export const metal = (color = 0x9aa0a6, rough = 0.35) => new THREE.MeshStandardMaterial({ color, metalness: 0.85, roughness: rough });
+export const cloth = (color, rough = 0.85) => new THREE.MeshStandardMaterial({ color, roughness: rough });
+/** 빛나는 재질(naturalize가 줄이지 않음) */
+export function glow(color, intensity = 1.5, base = 0x222222) {
+  const m = new THREE.MeshStandardMaterial({ color: base, emissive: color, emissiveIntensity: intensity, roughness: 0.5 });
+  m.userData.glow = true;
   return m;
 }

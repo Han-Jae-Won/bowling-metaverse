@@ -23,10 +23,11 @@ class SimGame extends PartyGame {
 
   resetGame() {
     this.lastTick = null;
-    this.notes = [];      // rhythm: { id, lane(0..3), z, hitBy:[] }
+    this.notes = [];      // rhythm: { id, lane(0..3), z, gold, hitBy:[] }
     this.stations = [];   // cooking/delivery stations
     this.plots = [];      // farm plots: { id, x, z, stage(0..3), timer, owner }
-    this.orders = [];     // cooking/delivery active targets
+    this.fishPool = [];   // fishing: visible swimming fish shadows { id, x, z, vx, rare }
+    this.fever = false;
     this.nextSpawn = 0;
     this.seq = 0;
   }
@@ -65,6 +66,13 @@ class SimGame extends PartyGame {
       ];
       this.cards.forEach((c, i) => { c.x = -2 + (i % 3) * 2; c.z = 6; });
     } else if (mode === 'fishing') {
+      this.fishPool = [];
+      for (let i = 0; i < 6; i++) {
+        this.fishPool.push({
+          id: ++this.seq, x: -9 + i * 3.6, z: -2 - (i % 3) * 2.4,
+          vx: (i % 2 ? 1 : -1) * (1.4 + (i % 3) * 0.45), rare: i === 0 || i === 4,
+        });
+      }
       this.cards.forEach((c, i) => {
         c.x = (i - (n - 1) / 2) * 3.0;
         c.z = 6.5;
@@ -124,9 +132,10 @@ class SimGame extends PartyGame {
         hit.hitBy.push(c.clientId);
         const perfect = Math.abs(hit.z - 7.5) < 0.95;
         c.combo++;
-        const pts = (perfect ? 3 : 1) + Math.min(3, Math.floor(c.combo / 5));
+        const goldMul = hit.gold ? 2 : 1;
+        const pts = ((perfect ? 3 : 1) + Math.min(4, Math.floor(c.combo / 4))) * goldMul;
         c.score += pts;
-        this.emit({ type: 'fx', fx: perfect ? 'perfect' : 'good', player: c.clientId, x: r2(c.x), z: 7.5, pts });
+        this.emit({ type: 'fx', fx: perfect ? 'perfect' : 'good', player: c.clientId, x: r2(c.x), z: 7.5, pts, combo: c.combo });
       } else {
         c.combo = 0;
         this.emit({ type: 'fx', fx: 'miss', player: c.clientId, x: r2(c.x), z: 7.5 });
@@ -161,10 +170,12 @@ class SimGame extends PartyGame {
         c.fishAt = now + 1500 + Math.floor(this.random() * 2000);
         this.emit({ type: 'fx', fx: 'cast', player: c.clientId, x: r2(c.fishX), z: r2(c.fishZ) });
       } else if (c.fishState === 'bite') {
-        const rare = this.random() < 0.28;
-        c.score += rare ? 12 : 5;
+        const nearRare = this.fishPool.some((f) => f.rare && Math.hypot(f.x - c.fishX, f.z - c.fishZ) < 3.4);
+        const rare = nearRare || this.random() < 0.28;
+        const pts = rare ? 15 : 5;
+        c.score += pts;
         c.fishState = 'idle';
-        this.emit({ type: 'fx', fx: 'catch', player: c.clientId, rare, x: r2(c.fishX), z: r2(c.fishZ) });
+        this.emit({ type: 'fx', fx: 'catch', player: c.clientId, rare, pts, label: rare ? '🦈 황금 대어! +15' : '🐟 +5', x: r2(c.fishX), z: r2(c.fishZ) });
       } else if (c.fishState === 'cast') {
         // 너무 빨리 당김 -> 회수
         c.fishState = 'idle';
@@ -320,11 +331,11 @@ class SimGame extends PartyGame {
 
     if (mode === 'rhythm') {
       if (now >= this.nextSpawn) {
-        this.nextSpawn = now + 680;
-        this.notes.push({ id: ++this.seq, lane: Math.floor(this.random() * 4), z: -11.5, hitBy: [] });
+        this.nextSpawn = now + (this.fever ? 520 : 660);
+        this.notes.push({ id: ++this.seq, lane: Math.floor(this.random() * 4), z: -11.5, gold: this.random() < 0.22, hitBy: [] });
       }
       for (let i = this.notes.length - 1; i >= 0; i--) {
-        this.notes[i].z += 8.6 * dt;
+        this.notes[i].z += (this.fever ? 10.2 : 8.6) * dt;
         if (this.notes[i].z > 10.5) this.notes.splice(i, 1);
       }
     } else if (mode === 'cooking') {
@@ -335,6 +346,10 @@ class SimGame extends PartyGame {
         }
       }
     } else if (mode === 'fishing') {
+      for (const f of this.fishPool) {
+        f.x += f.vx * dt;
+        if (Math.abs(f.x) > 10.5) { f.x = Math.sign(f.x) * 10.5; f.vx = -f.vx; }
+      }
       for (const c of this.cards) {
         if (c.fishState === 'cast' && now >= c.fishAt) {
           c.fishState = 'bite';
@@ -348,9 +363,13 @@ class SimGame extends PartyGame {
       for (const p of this.plots) {
         if ((p.stage === 1 || p.stage === 2) && now >= p.readyAt) {
           p.stage = 3;
-          p.golden = this.random() < 0.25;
+          p.golden = this.random() < (this.fever ? 0.45 : 0.25);
         }
       }
+    }
+    if (!this.fever && this.endsAt && this.endsAt - now <= 25000) {
+      this.fever = true;
+      this.emit({ type: 'fx', fx: 'fever' });
     }
     this.dirty = true;
   }
@@ -387,9 +406,11 @@ class SimGame extends PartyGame {
   snapshotExtra() {
     return {
       genreMode: this.cfg.mode,
-      notes: this.notes.map((n) => ({ id: n.id, lane: n.lane, z: r2(n.z) })),
+      fever: this.fever,
+      notes: this.notes.map((n) => ({ id: n.id, lane: n.lane, z: r2(n.z), gold: !!n.gold })),
       stations: this.stations,
       plots: this.plots.map((p) => ({ id: p.id, x: p.x, z: p.z, stage: p.stage, golden: p.golden })),
+      fishPool: this.fishPool.map((f) => ({ id: f.id, x: r2(f.x), z: r2(f.z), vx: r2(f.vx), rare: f.rare })),
     };
   }
 }

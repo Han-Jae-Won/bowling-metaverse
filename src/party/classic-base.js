@@ -22,12 +22,13 @@ class ClassicGame extends PartyGame {
   resetGame() {
     this.lastTick = null;
     this.coreHp = 20; this.coreMaxHp = 20;
-    this.turrets = [];   // defense: { id, owner, x, z, shootAt }
-    this.enemies = [];   // defense: { id, x, z, hp, maxHp }
-    this.shots = [];     // defense: { id, x, z, vx, vz, owner, until }
-    this.bricks = [];    // breakout: { id, x, z, hp, color }
+    this.turrets = [];   // defense: { id, owner, x, z, lv, shootAt }
+    this.enemies = [];   // defense: { id, x, z, hp, maxHp, boss }
+    this.shots = [];     // defense: { id, x, z, vx, vz, owner, dmg, until }
+    this.bricks = [];    // breakout: { id, x, z, hp, row, multi }
     this.balls = [];     // breakout/pinball: { id, x, z, vx, vz, last }
-    this.bumpers = [];   // pinball: { id, x, z, r, pts }
+    this.bumpers = [];   // pinball: { id, x, z, r, pts, hitAt }
+    this.targets = [];   // pinball jackpot targets: { id, x, z, lit }
     this.memRound = 1;   // memory
     this.memPhase = 'show'; // show | run | drop
     this.memAt = 0;
@@ -63,7 +64,7 @@ class ClassicGame extends PartyGame {
       let id = 1;
       for (let row = 0; row < 4; row++) {
         for (let col = -4; col <= 4; col++) {
-          this.bricks.push({ id: id++, x: col * 2.1, z: -8.5 + row * 1.5, hp: row === 0 ? 2 : 1, row });
+          this.bricks.push({ id: id++, x: col * 2.1, z: -8.5 + row * 1.5, hp: row === 0 ? 2 : 1, row, multi: (col === 0 && row === 1) || (Math.abs(col) === 3 && row === 2) });
         }
       }
       this.cards.forEach((c, i) => { c.x = (i - (n - 1) / 2) * 3.5; c.z = 8.2; });
@@ -73,11 +74,16 @@ class ClassicGame extends PartyGame {
       ];
     } else if (mode === 'pinball') {
       this.bumpers = [
-        { id: 1, x: -4.2, z: -4.5, r: 1.4, pts: 5 },
-        { id: 2, x: 4.2, z: -4.5, r: 1.4, pts: 5 },
-        { id: 3, x: 0, z: -7.2, r: 1.6, pts: 8 },
-        { id: 4, x: -2.4, z: -1.0, r: 1.1, pts: 4 },
-        { id: 5, x: 2.4, z: -1.0, r: 1.1, pts: 4 },
+        { id: 1, x: -4.2, z: -4.5, r: 1.4, pts: 5, hitAt: 0 },
+        { id: 2, x: 4.2, z: -4.5, r: 1.4, pts: 5, hitAt: 0 },
+        { id: 3, x: 0, z: -7.2, r: 1.6, pts: 8, hitAt: 0 },
+        { id: 4, x: -2.4, z: -1.0, r: 1.1, pts: 4, hitAt: 0 },
+        { id: 5, x: 2.4, z: -1.0, r: 1.1, pts: 4, hitAt: 0 },
+      ];
+      this.targets = [
+        { id: 1, x: -7.5, z: -6.5, lit: false },
+        { id: 2, x: 0, z: -9.5, lit: false },
+        { id: 3, x: 7.5, z: -6.5, lit: false },
       ];
       this.cards.forEach((c, i) => { c.x = (i - (n - 1) / 2) * 3.0; c.z = 8.0; });
       this.balls = [
@@ -131,10 +137,15 @@ class ClassicGame extends PartyGame {
     if (now < c.readyA) return;
 
     if (mode === 'defense') {
-      c.readyA = now + 800;
-      if (c.gold >= 20 && this.turrets.length < 14) {
+      c.readyA = now + 700;
+      const existing = this.turrets.find((t) => Math.hypot(t.x - c.x, t.z - c.z) < 1.6 && t.lv < 3);
+      if (existing && c.gold >= 25) {
+        c.gold -= 25;
+        existing.lv++;
+        this.emit({ type: 'fx', fx: 'powerup', label: `🔫 포탑 Lv.${existing.lv}!`, player: c.clientId, x: existing.x, z: existing.z });
+      } else if (c.gold >= 20 && this.turrets.length < 14) {
         c.gold -= 20;
-        this.turrets.push({ id: ++this.seq, owner: c.clientId, x: r2(c.x), z: r2(c.z), shootAt: now + 300 });
+        this.turrets.push({ id: ++this.seq, owner: c.clientId, x: r2(c.x), z: r2(c.z), lv: 1, shootAt: now + 300 });
         this.emit({ type: 'fx', fx: 'build', player: c.clientId, x: r2(c.x), z: r2(c.z) });
       }
     } else if (mode === 'breakout') {
@@ -265,16 +276,18 @@ class ClassicGame extends PartyGame {
     if (now >= this.nextSpawn) {
       this.nextSpawn = now + Math.max(900, 2100 - this.wave * 150);
       const a = this.random() * Math.PI * 2;
-      this.enemies.push({ id: ++this.seq, x: Math.cos(a) * 11, z: Math.sin(a) * 10, hp: 3 + Math.floor(this.wave / 2), maxHp: 3 + Math.floor(this.wave / 2) });
+      const boss = this.wave >= 2 && this.random() < 0.16;
+      const hp = boss ? 10 + this.wave * 2 : 3 + Math.floor(this.wave / 2);
+      this.enemies.push({ id: ++this.seq, x: Math.cos(a) * 11, z: Math.sin(a) * 10, hp, maxHp: hp, boss });
     }
-    // 포탑 자동 사격
+    // 포탑 자동 사격 (레벨에 따라 연사/화력 강화)
     for (const t of this.turrets) {
       if (now >= t.shootAt && this.enemies.length) {
         const near = this.enemies.reduce((a, b) => (Math.hypot(b.x - t.x, b.z - t.z) < Math.hypot(a.x - t.x, a.z - t.z) ? b : a));
         const dx = near.x - t.x, dz = near.z - t.z, d = Math.hypot(dx, dz) || 1;
-        if (d < 8.5) {
-          t.shootAt = now + 750;
-          this.shots.push({ id: ++this.seq, owner: t.owner, x: t.x, z: t.z, vx: (dx / d) * 15, vz: (dz / d) * 15, until: now + 1000 });
+        if (d < 8.5 + (t.lv || 1) * 1.2) {
+          t.shootAt = now + Math.max(360, 780 - (t.lv || 1) * 150);
+          this.shots.push({ id: ++this.seq, owner: t.owner, x: t.x, z: t.z, vx: (dx / d) * 16, vz: (dz / d) * 16, dmg: 1 + (t.lv || 1), until: now + 1000 });
         }
       }
     }
@@ -301,12 +314,12 @@ class ClassicGame extends PartyGame {
       if (now >= s.until) { this.shots.splice(i, 1); continue; }
       const hit = this.enemies.find((e) => Math.hypot(e.x - s.x, e.z - s.z) < 0.85);
       if (hit) {
-        hit.hp -= 2;
+        hit.hp -= (s.dmg || 2);
         this.shots.splice(i, 1);
         if (hit.hp <= 0) {
           const owner = this.cards.find((c) => c.clientId === s.owner);
-          if (owner) { owner.score += 5; owner.gold += 10; }
-          this.emit({ type: 'fx', fx: 'enemyDie', by: s.owner, x: r2(hit.x), z: r2(hit.z) });
+          if (owner) { owner.score += hit.boss ? 20 : 5; owner.gold += hit.boss ? 30 : 10; }
+          this.emit({ type: 'fx', fx: 'enemyDie', by: s.owner, boss: !!hit.boss, x: r2(hit.x), z: r2(hit.z) });
         }
       }
     }
@@ -340,7 +353,11 @@ class ClassicGame extends PartyGame {
           if (br.hp <= 0) {
             this.bricks.splice(i, 1);
             const p = this.cards.find((c) => c.clientId === b.last);
-            if (p) p.score += 5;
+            if (p) p.score += br.multi ? 10 : 5;
+            if (br.multi && this.balls.length < 5) {
+              this.balls.push({ id: ++this.seq, x: br.x, z: br.z, vx: -b.vx, vz: 7.5, last: b.last });
+              this.emit({ type: 'fx', fx: 'powerup', label: '🔮 멀티볼!', x: br.x, z: br.z });
+            }
             this.emit({ type: 'fx', fx: 'brick', by: b.last, x: br.x, z: br.z });
           }
           break;
@@ -367,9 +384,24 @@ class ClassicGame extends PartyGame {
           b.x = bm.x + nx * (bm.r + 0.45);
           b.z = bm.z + nz * (bm.r + 0.45);
           b.vx = nx * 11.5; b.vz = nz * 11.5;
+          bm.hitAt = now;
           const p = this.cards.find((c) => c.clientId === b.last);
           if (p) p.score += bm.pts;
           this.emit({ type: 'fx', fx: 'bumper', by: b.last, x: bm.x, z: bm.z, pts: bm.pts });
+        }
+      }
+      // 잭팟 타겟 3개 점등 체크
+      for (const tg of this.targets) {
+        if (!tg.lit && Math.hypot(b.x - tg.x, b.z - tg.z) < 1.35) {
+          tg.lit = true;
+          const p = this.cards.find((c) => c.clientId === b.last);
+          if (p) p.score += 6;
+          if (this.targets.every((x) => x.lit)) {
+            if (p) p.score += 30;
+            for (const x of this.targets) x.lit = false;
+            if (this.balls.length < 4) this.balls.push({ id: ++this.seq, x: 0, z: -2, vx: 6, vz: -8, last: b.last });
+            this.emit({ type: 'fx', fx: 'powerup', label: '🎰 코스믹 잭팟 +30!', player: b.last, x: 0, z: -6 });
+          }
         }
       }
       // 하단 플리퍼 바운스
@@ -448,11 +480,12 @@ class ClassicGame extends PartyGame {
       genreMode: this.cfg.mode,
       coreHp: this.coreHp, coreMaxHp: this.coreMaxHp, wave: this.wave,
       turrets: this.turrets,
-      enemies: this.enemies.map((e) => ({ id: e.id, x: r2(e.x), z: r2(e.z), hp: e.hp, maxHp: e.maxHp })),
+      enemies: this.enemies.map((e) => ({ id: e.id, x: r2(e.x), z: r2(e.z), hp: e.hp, maxHp: e.maxHp, boss: !!e.boss })),
       shots: this.shots.map((s) => ({ id: s.id, x: r2(s.x), z: r2(s.z) })),
       bricks: this.bricks,
       balls: this.balls.map((b) => ({ id: b.id, x: r2(b.x), z: r2(b.z) })),
-      bumpers: this.bumpers,
+      bumpers: this.bumpers.map((bm) => ({ id: bm.id, x: bm.x, z: bm.z, r: bm.r, pts: bm.pts, lit: (this.now() - (bm.hitAt || 0)) < 250 })),
+      targets: this.targets,
       memRound: this.memRound,
       memPhase: this.memPhase,
       memSafe: this.cfg.mode === 'memory' ? (this.memPhase === 'run' ? null : this.memSafe) : null,

@@ -10,6 +10,7 @@ import {
   COLORS, $, isLowQuality, esc, angLerp, shadowed,
   createRenderer, createComposer, makeCanvasTex, createViewerSession,
 } from './viewer-common.js';
+import { buildSkyDome } from './genre-art.js';
 
 export function createStoryViewer(theme) {
   const params = new URLSearchParams(location.search);
@@ -35,7 +36,27 @@ export function createStoryViewer(theme) {
   scene.add(dir);
 
   const canvasTex = makeCanvasTex(renderer, true);
+  const baseBg = new THREE.Color(theme.bg || 0x0b101a);
+  const skyUpdate = buildSkyDome(scene, {
+    kind: theme.kind,
+    skyGrad: [baseBg.clone().multiplyScalar(1.9).getHex(), baseBg.getHex(), baseBg.clone().multiplyScalar(0.35).getHex()],
+    stars: true,
+    moon: theme.kind !== 'escape' && theme.kind !== 'space',
+  });
   const envUpdate = theme.buildEnv ? theme.buildEnv({ THREE, scene, canvasTex, shadowed, LOW }) : null;
+  const particles = [];
+  const partGeo = new THREE.DodecahedronGeometry(0.18, 0);
+  function spawnParticles(x, y, z, color, count = 10, speed = 6) {
+    if (particles.length > (LOW ? 40 : 120)) return;
+    const mat = new THREE.MeshBasicMaterial({ color });
+    for (let i = 0; i < count; i++) {
+      const m = new THREE.Mesh(partGeo, mat);
+      m.position.set(x || 0, y || 0.7, z || 0);
+      const a = Math.random() * Math.PI * 2, sp = speed * (0.4 + Math.random() * 0.7);
+      scene.add(m);
+      particles.push({ m, vx: Math.cos(a) * sp, vy: 2.2 + Math.random() * 4.5, vz: Math.sin(a) * sp, age: 0, life: 0.4 + Math.random() * 0.3 });
+    }
+  }
 
   // 스토리 HUD (챕터 목표 + 보스 체력바 + 나레이션 카드)
   const storyHud = document.createElement('div');
@@ -236,38 +257,60 @@ export function createStoryViewer(theme) {
   });
   const { net, popAt } = session;
 
+  const slashArcs = [];
+  function spawnSlashArc(x, z, h, color) {
+    const m = new THREE.Mesh(
+      new THREE.RingGeometry(0.85, 1.9, 20, 1, -Math.PI * 0.45, Math.PI * 0.9),
+      new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.92 }),
+    );
+    m.rotation.x = -Math.PI / 2;
+    m.rotation.z = -h + Math.PI / 2;
+    m.position.set(x || 0, 0.85, z || 0);
+    scene.add(m);
+    slashArcs.push({ m, age: 0, dur: 0.22 });
+  }
   function onFx(m) {
+    if (m.player && heroes.has(m.player)) heroes.get(m.player).lunge = 0.24;
     if (m.fx === 'story') {
       showStoryCard(m.title, m.story);
       sfx('go');
     } else if (m.fx === 'chapterClear') {
-      sfx('eatBig');
+      spawnParticles(0, 1.8, 0, 0xfacc15, 22, 8);
+      sfx('powerup');
     } else if (m.fx === 'slash') {
+      spawnSlashArc(m.x, m.z, m.h || 0, theme.shotColor || 0xfde047);
       spawnRingFx(m.x, m.z, theme.shotColor || 0xfde047, 2.5, 0.25);
-      sfx('dash', m.x);
+      spawnParticles(m.x, 0.9, m.z, theme.shotColor || 0xfde047, 8, 5.5);
+      sfx('slash', m.x);
     } else if (m.fx === 'shoot') {
       sfx('fire', m.x);
     } else if (m.fx === 'blast') {
       spawnRingFx(m.x, m.z, 0xf97316, 4.8, 0.4);
+      spawnParticles(m.x, 0.8, m.z, 0xf97316, 18, 8);
       shake = Math.max(shake, 0.32);
       sfx('boom', m.x);
     } else if (m.fx === 'dash' || m.fx === 'smoke') {
       spawnRingFx(m.x, m.z, 0x38bdf8, 2.2, 0.3);
+      spawnParticles(m.x, 0.5, m.z, 0x38bdf8, 7, 4.5);
       sfx('dash', m.x);
     } else if (m.fx === 'jump') {
       sfx('jump', m.x);
     } else if (m.fx === 'hit') {
       spawnRingFx(m.x, m.z, 0xfbbf24, m.boss ? 1.8 : 1.1, 0.2);
+      spawnParticles(m.x, 0.9, m.z, 0xfbbf24, 6, 5);
       sfx('hit', m.x);
     } else if (m.fx === 'enemyDie') {
       spawnRingFx(m.x, m.z, m.boss ? 0xfacc15 : 0xf43f5e, m.boss ? 6.0 : 2.2, 0.45);
+      spawnParticles(m.x, 1.0, m.z, m.boss ? 0xfacc15 : 0xf43f5e, m.boss ? 28 : 12, m.boss ? 9 : 6);
       popAt(m.x, 1.4, m.z, m.boss ? '보스 격파! +20' : '+3', m.boss ? 'big' : '');
       shake = Math.max(shake, m.boss ? 0.6 : 0.15);
       sfx('boom', m.x);
     } else if (m.fx === 'collect') {
+      spawnParticles(m.x, 0.8, m.z, 0x4ade80, 10, 5.5);
       popAt(m.x, 1.2, m.z, '+5', 'big');
       sfx('eatBig', m.x);
     } else if (m.fx === 'hurt') {
+      spawnParticles(m.x, 1.0, m.z, 0xef4444, 8, 5);
       popAt(m.x, 1.3, m.z, '-1 ♥', 'bad');
       sfx('hurt', m.x);
     } else if (m.fx === 'playerDown') {
@@ -290,6 +333,7 @@ export function createStoryViewer(theme) {
     const kPos = 1 - Math.exp(-dt * 24);
     const kAng = 1 - Math.exp(-dt * 20);
 
+    skyUpdate(t);
     if (envUpdate) envUpdate(t, dt);
 
     for (const h of heroes.values()) {
@@ -297,9 +341,12 @@ export function createStoryViewer(theme) {
       if (Math.hypot(h.tx - h.x, h.tz - h.z) > 4) { h.x = h.tx; h.z = h.tz; }
       h.x += (h.tx - h.x) * kPos; h.z += (h.tz - h.z) * kPos;
       h.h = angLerp(h.h, h.th, kAng);
-      const y = p.jump ? 1.1 : Math.abs(Math.sin(t * 7 + h.x)) * 0.06;
-      h.root.position.set(h.x, y, h.z);
+      h.lunge = Math.max(0, (h.lunge || 0) - dt);
+      const lp = h.lunge > 0 ? Math.sin((h.lunge / 0.24) * Math.PI) : 0;
+      const y = p.jump ? 1.1 : Math.abs(Math.sin(t * 7 + h.x)) * 0.06 + lp * 0.16;
+      h.root.position.set(h.x + Math.sin(h.h) * lp * 0.45, y, h.z + Math.cos(h.h) * lp * 0.45);
       h.root.rotation.y = h.h;
+      h.root.scale.set(1 + lp * 0.15, 1 - lp * 0.1, 1 + lp * 0.15);
       h.root.visible = p.alive !== false && (!p.inv || Math.sin(t * 22) > -0.3);
     }
     for (const e of enemies.values()) {
@@ -324,6 +371,26 @@ export function createStoryViewer(theme) {
       f.m.scale.setScalar(1 + u * f.maxR);
       f.m.material.opacity = (1 - u) * 0.9;
       if (u >= 1) { scene.remove(f.m); f.m.material.dispose(); fxList.splice(i, 1); }
+    }
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.age += dt;
+      pt.vy -= 14 * dt;
+      pt.m.position.x += pt.vx * dt;
+      pt.m.position.y = Math.max(0.1, pt.m.position.y + pt.vy * dt);
+      pt.m.position.z += pt.vz * dt;
+      pt.m.rotation.x += dt * 6; pt.m.rotation.y += dt * 5;
+      pt.m.scale.setScalar(Math.max(0.01, 1 - pt.age / pt.life));
+      if (pt.age >= pt.life) { scene.remove(pt.m); particles.splice(i, 1); }
+    }
+    for (let i = slashArcs.length - 1; i >= 0; i--) {
+      const sa = slashArcs[i];
+      sa.age += dt;
+      const u = Math.min(1, sa.age / sa.dur);
+      sa.m.scale.setScalar(0.8 + u * 0.9);
+      sa.m.rotation.z -= dt * 11;
+      sa.m.material.opacity = (1 - u) * 0.92;
+      if (u >= 1) { scene.remove(sa.m); sa.m.material.dispose(); slashArcs.splice(i, 1); }
     }
     if (exitGroup.visible) exitRing.rotation.z = t * 1.5;
 

@@ -215,3 +215,54 @@ test('서바이벌 & 클래식: 페인트 칠하기, 타워 디펜스 포탑, �
     assert.ok(p1.score > 0, 'memory awards survival score');
   }
 });
+
+test('신규 재미 기믹: 스모 거대화 주먹밥, 타워 디펜스 포탑 업그레이드, 핀볼 잭팟 타겟, 낚시 물고기 군집', () => {
+  // Sumo giant riceball
+  {
+    const { g, step } = makeGame('sumo');
+    g.join('p1', '장사');
+    g.start();
+    step(4000);
+    const p1 = g.card('p1');
+    g.pickups.push({ id: 99, kind: 'rice', x: p1.x, z: p1.z });
+    step(50);
+    assert.ok(p1.giantUntil > g.now(), 'sumo riceball activates giant mode');
+  }
+  // Defense turret upgrade Lv.1 -> Lv.2
+  {
+    const { g, step } = makeGame('defense');
+    g.join('p1', '엔지니어');
+    g.start();
+    step(4000);
+    const p1 = g.card('p1');
+    p1.gold = 60;
+    g.input('p1', { type: 'button', b: 'A' });
+    assert.equal(g.turrets[0].lv, 1);
+    step(800);
+    g.input('p1', { type: 'button', b: 'A' });
+    assert.equal(g.turrets[0].lv, 2, 'defense upgrades nearby turret to Lv.2');
+  }
+  // Pinball 3-target jackpot
+  {
+    const { g, step } = makeGame('pinball');
+    g.join('p1', '잭팟');
+    g.start();
+    step(4000);
+    const p1 = g.card('p1');
+    const b = g.balls[0];
+    b.last = 'p1';
+    for (const tg of g.targets) {
+      b.x = tg.x; b.z = tg.z;
+      step(40);
+    }
+    assert.ok(p1.score >= 48, 'pinball awards 3 targets + 30pt cosmic jackpot');
+  }
+  // Fishing visible fish pool
+  {
+    const { g, step } = makeGame('fishing');
+    g.join('p1', '어부');
+    g.start();
+    step(4000);
+    assert.ok(g.fishPool.length >= 4, 'fishing spawns visible swimming fish');
+  }
+});

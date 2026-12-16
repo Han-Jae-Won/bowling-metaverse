@@ -1,0 +1,667 @@
+/*
+ * 3D 카드(원카드·홀덤 포커) · 전통 마작 · 네온 볼링 · 펍 다트 전용 수작업 3D 뷰어
+ */
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { createSound } from './sound.js';
+import {
+  COLORS, $, isLowQuality, esc, shadowed, speckle,
+  createRenderer, createComposer, makeCanvasTex, createViewerSession,
+} from './viewer-common.js';
+import { buildSkyDome } from './genre-art.js';
+
+const DART_SECTORS = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
+const SUIT_SYM = { S: '♠', H: '♥', D: '♦', C: '♣' };
+const SUIT_COL = { S: '#0f172a', C: '#0f172a', H: '#dc2626', D: '#dc2626' };
+const ZH_NUM = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+const HONOR_SYM = { '1z': ['東', '#0f172a'], '2z': ['南', '#0f172a'], '3z': ['西', '#0f172a'], '4z': ['北', '#0f172a'], '5z': ['白', '#0284c7'], '6z': ['發', '#15803d'], '7z': ['中', '#dc2626'] };
+
+export function createTabletopViewer(kind) {
+  const params = new URLSearchParams(location.search);
+  const LOW = isLowQuality(params);
+
+  const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: 1.15 });
+  const scene = new THREE.Scene();
+  const isPub = kind === 'darts';
+  const isBowl = kind === 'bowling';
+  const bgHex = isBowl ? 0x0b0f22 : isPub ? 0x1e130c : 0x091614;
+  scene.background = new THREE.Color(bgHex);
+  scene.fog = new THREE.FogExp2(bgHex, isPub ? 0.018 : 0.013);
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.42;
+
+  const camera = new THREE.PerspectiveCamera(44, 1, 0.1, 180);
+  const playCam = isBowl ? new THREE.Vector3(0, 4.6, 14.2)
+    : isPub ? new THREE.Vector3(0, 2.2, 8.6)
+    : kind === 'mahjong' ? new THREE.Vector3(0, 12.2, 12.8)
+    : new THREE.Vector3(0, 11.2, 12.4);
+  const playTarget = isBowl ? new THREE.Vector3(0, 0.8, -4.5)
+    : isPub ? new THREE.Vector3(0, 2.2, 0)
+    : new THREE.Vector3(0, 0, 0.8);
+  camera.position.copy(playCam);
+
+  scene.add(new THREE.HemisphereLight(0xfef3c7, 0x1e293b, 1.05));
+  const keyLight = new THREE.DirectionalLight(0xfff7ed, 1.9);
+  keyLight.position.set(6, 16, 10);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
+  Object.assign(keyLight.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 2, far: 50 });
+  scene.add(keyLight);
+
+  const canvasTex = makeCanvasTex(renderer, false);
+  const skyUpdate = buildSkyDome(scene, {
+    kind,
+    skyGrad: isBowl ? [0x3b0764, 0x0f172a, 0x030712] : isPub ? [0x451a03, 0x1c0f08, 0x0c0705] : [0x064e3b, 0x062925, 0x020d0c],
+    stars: isBowl,
+  });
+
+  // HUD
+  const hudEl = document.createElement('div');
+  hudEl.className = 'table-hud hidden';
+  hudEl.innerHTML = `<div class="table-pill"></div><div class="table-sub"></div><div class="power-bar hidden"><div class="fill"></div></div>`;
+  document.body.appendChild(hudEl);
+  const pillEl = hudEl.querySelector('.table-pill');
+  const subEl = hudEl.querySelector('.table-sub');
+  const powerBarEl = hudEl.querySelector('.power-bar');
+  const powerFillEl = hudEl.querySelector('.power-bar .fill');
+
+  // 텍스처 캐시 (카드 & 마작패)
+  const cardTexCache = new Map();
+  function getCardTex(card) {
+    const key = card ? `${card.s}${card.r}` : 'BACK';
+    if (cardTexCache.has(key)) return cardTexCache.get(key);
+    const tex = canvasTex(192, 272, (g, w, h) => {
+      if (!card) {
+        g.fillStyle = '#1e3a8a'; g.fillRect(0, 0, w, h);
+        g.strokeStyle = '#fbbf24'; g.lineWidth = 10; g.strokeRect(12, 12, w - 24, h - 24);
+        g.strokeStyle = 'rgba(255,255,255,0.28)'; g.lineWidth = 3;
+        for (let i = -h; i < w + h; i += 22) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + h, h); g.stroke(); }
+        return;
+      }
+      g.fillStyle = '#fffdf7'; g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#cbd5e1'; g.lineWidth = 6; g.strokeRect(6, 6, w - 12, h - 12);
+      const col = SUIT_COL[card.s] || '#0f172a';
+      const sym = SUIT_SYM[card.s] || card.s;
+      g.fillStyle = col;
+      g.font = 'bold 42px system-ui, sans-serif';
+      g.fillText(card.r, 18, 48);
+      g.font = '38px system-ui, sans-serif';
+      g.fillText(sym, 18, 86);
+      g.font = '96px system-ui, sans-serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(sym, w / 2, h / 2 + 10);
+      g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    });
+    cardTexCache.set(key, tex);
+    return tex;
+  }
+
+  const tileTexCache = new Map();
+  function getMahjongTex(tile) {
+    if (tileTexCache.has(tile)) return tileTexCache.get(tile);
+    const tex = canvasTex(160, 224, (g, w, h) => {
+      g.fillStyle = '#fffcf2'; g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#d6d3d1'; g.lineWidth = 8; g.strokeRect(4, 4, w - 8, h - 8);
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      const s = tile[1], n = Number(tile[0]);
+      if (s === 'z') {
+        const [ch, col] = HONOR_SYM[tile] || [tile, '#0f172a'];
+        g.fillStyle = col;
+        g.font = 'bold 104px serif';
+        g.fillText(ch, w / 2, h / 2 + 4);
+        if (tile === '5z') { g.strokeStyle = '#0284c7'; g.lineWidth = 6; g.strokeRect(24, 24, w - 48, h - 48); }
+      } else if (s === 'm') {
+        g.fillStyle = '#0f172a'; g.font = 'bold 74px serif'; g.fillText(ZH_NUM[n], w / 2, 68);
+        g.fillStyle = '#dc2626'; g.font = 'bold 78px serif'; g.fillText('萬', w / 2, 152);
+      } else if (s === 'p') {
+        // 통수: 원 패턴
+        const cols = n === 1 ? [[0, 0, 44, '#dc2626']] : [];
+        if (n > 1) {
+          for (let i = 0; i < n; i++) {
+            const cx = n <= 3 ? (i - (n - 1) / 2) * 32 : ((i % 2) * 2 - 1) * 32;
+            const cy = n <= 3 ? (i - (n - 1) / 2) * 44 : (Math.floor(i / 2) - (Math.ceil(n / 2) - 1) / 2) * 38;
+            cols.push([cx, cy, 17, i % 2 ? '#15803d' : '#1d4ed8']);
+          }
+        }
+        for (const [dx, dy, r, col] of cols) {
+          g.beginPath(); g.arc(w / 2 + dx, h / 2 + dy, r, 0, Math.PI * 2);
+          g.fillStyle = col; g.fill();
+          g.beginPath(); g.arc(w / 2 + dx, h / 2 + dy, r * 0.45, 0, Math.PI * 2);
+          g.fillStyle = '#fffcf2'; g.fill();
+        }
+      } else {
+        // 삭수: 대나무 줄기 패턴
+        g.fillStyle = n === 1 ? '#dc2626' : '#15803d';
+        g.font = 'bold 54px system-ui, sans-serif';
+        g.fillText(`${n}삭`, w / 2, 54);
+        for (let i = 0; i < Math.min(n, 9); i++) {
+          const bx = 34 + (i % 3) * 44;
+          const by = 84 + Math.floor(i / 3) * 40;
+          g.fillStyle = (i === 0 && n === 1) ? '#dc2626' : '#15803d';
+          g.fillRect(bx, by, 14, 30);
+        }
+      }
+    });
+    tileTexCache.set(tile, tex);
+    return tex;
+  }
+
+  // ======================= 모드별 3D 무대 구축 =======================
+  const dynGroup = new THREE.Group();
+  scene.add(dynGroup);
+  const particles = [];
+  const partGeo = new THREE.DodecahedronGeometry(0.14, 0);
+  function spawnParticles(x, y, z, color, count = 12, speed = 5.5) {
+    if (particles.length > 100) return;
+    const mat = new THREE.MeshBasicMaterial({ color });
+    for (let i = 0; i < count; i++) {
+      const m = new THREE.Mesh(partGeo, mat);
+      m.position.set(x, y, z);
+      const a = Math.random() * Math.PI * 2, sp = speed * (0.4 + Math.random() * 0.7);
+      scene.add(m);
+      particles.push({ m, vx: Math.cos(a) * sp, vy: 2 + Math.random() * 4, vz: Math.sin(a) * sp, age: 0, life: 0.55 });
+    }
+  }
+
+  let bowlBallMesh = null;
+  let aimArrow = null;
+  const pinMeshes = new Map();
+  let dartReticle = null;
+  let flyingDartMesh = null;
+  const stuckDartMeshes = new Map();
+  let cardStageGroup = null;
+  const flyingAnims = []; // { m, from, to, arcH, spinY, age, dur }
+  let selectedCardMesh = null;
+  let prevBowlZ = 9.2;
+
+  function launchArc(mesh, from, to, arcH = 2.4, dur = 0.36, spinY = Math.PI * 1.5) {
+    mesh.position.copy(from);
+    scene.add(mesh);
+    flyingAnims.push({ m: mesh, from: from.clone(), to: to.clone(), arcH, spinY, age: 0, dur });
+  }
+
+  if (isBowl) {
+    // 3D 네온 볼링 레인 (광택 단풍나무 + 화살표 + 양옆 도랑 + 네온 범퍼)
+    const woodTex = canvasTex(512, 1024, (g, w, h) => {
+      g.fillStyle = '#d9a15b'; g.fillRect(0, 0, w, h);
+      for (let x = 0; x < w; x += 24) {
+        g.fillStyle = (x / 24) % 2 ? 'rgba(255,255,255,0.08)' : 'rgba(120,60,10,0.08)';
+        g.fillRect(x, 0, 24, h);
+      }
+      g.fillStyle = '#0f172a';
+      for (let i = -2; i <= 2; i++) {
+        g.beginPath();
+        g.moveTo(w / 2 + i * 65, h * 0.65);
+        g.lineTo(w / 2 + i * 65 - 12, h * 0.68);
+        g.lineTo(w / 2 + i * 65 + 12, h * 0.68);
+        g.fill();
+      }
+      g.fillStyle = '#ef4444'; g.fillRect(0, h * 0.85, w, 10);
+    });
+    const lane = shadowed(new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.3, 24), new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.16, metalness: 0.12 })), false, true);
+    lane.position.set(0, -0.15, -0.8);
+    scene.add(lane);
+    // 거터 & 네온 가드레일
+    const gutterMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.6 });
+    const neonMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+    for (const sx of [-2.75, 2.75]) {
+      const gtr = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.2, 24), gutterMat); gtr.position.set(sx, -0.22, -0.8);
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.25, 24), neonMat); rail.position.set(sx + Math.sign(sx) * 0.38, 0.18, -0.8);
+      scene.add(gtr, rail);
+    }
+    // 핀 데크 백월 네온 사인
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(8, 5, 0.5), new THREE.MeshStandardMaterial({ color: 0x1e1b4b, roughness: 0.5 }));
+    backWall.position.set(0, 2.4, -13.2);
+    const neonArch = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.14, 10, 32, Math.PI), new THREE.MeshBasicMaterial({ color: 0xe879f9 }));
+    neonArch.position.set(0, 2.2, -12.8);
+    scene.add(backWall, neonArch);
+
+    bowlBallMesh = shadowed(new THREE.Mesh(new THREE.SphereGeometry(0.42, 22, 18), new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.12, metalness: 0.35 })));
+    bowlBallMesh.position.set(0, 0.42, 9.2);
+    scene.add(bowlBallMesh);
+
+    aimArrow = new THREE.Mesh(new THREE.ConeGeometry(0.26, 2.4, 8), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.78 }));
+    aimArrow.rotation.x = -Math.PI / 2;
+    aimArrow.position.set(0, 0.12, 7.2);
+    scene.add(aimArrow);
+  } else if (isPub) {
+    // 영국식 나무 펍 벽면 + 정식 20섹터 브리스틀 다트보드
+    const woodWall = canvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#3b1d0c'; g.fillRect(0, 0, w, h);
+      for (let x = 0; x < w; x += 64) { g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(x, 0, 4, h); }
+      speckle(g, w, h, 3000, ['rgba(255,200,140,0.06)', 'rgba(0,0,0,0.12)'], [1, 3]);
+    }, { repeat: [3, 2] });
+    const wall = shadowed(new THREE.Mesh(new THREE.PlaneGeometry(24, 16), new THREE.MeshStandardMaterial({ map: woodWall, roughness: 0.85 })), false, true);
+    wall.position.set(0, 2.2, -0.35);
+    scene.add(wall);
+
+    const dartTex = canvasTex(1024, 1024, (g, w, h) => {
+      const cx = w / 2, cy = h / 2, R = 415;
+      g.fillStyle = '#09090b'; g.beginPath(); g.arc(cx, cy, 500, 0, Math.PI * 2); g.fill();
+      for (let i = 0; i < 20; i++) {
+        const a0 = -Math.PI / 2 + ((i - 0.5) * Math.PI * 2) / 20;
+        const a1 = -Math.PI / 2 + ((i + 0.5) * Math.PI * 2) / 20;
+        const drawWedge = (rOut, rIn, col) => {
+          g.beginPath(); g.arc(cx, cy, rOut, a0, a1); g.arc(cx, cy, rIn, a1, a0, true); g.closePath();
+          g.fillStyle = col; g.fill();
+        };
+        const even = i % 2 === 0;
+        drawWedge(R, R * 0.91, even ? '#dc2626' : '#16a34a');         // Double ring
+        drawWedge(R * 0.91, R * 0.65, even ? '#111827' : '#fef3c7');  // Outer single
+        drawWedge(R * 0.65, R * 0.56, even ? '#dc2626' : '#16a34a');  // Triple ring
+        drawWedge(R * 0.56, R * 0.17, even ? '#111827' : '#fef3c7');  // Inner single
+        // 숫자
+        const am = (a0 + a1) / 2;
+        g.fillStyle = '#f8fafc'; g.font = 'bold 42px system-ui, sans-serif';
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText(String(DART_SECTORS[i]), cx + Math.cos(am) * 456, cy + Math.sin(am) * 456);
+      }
+      g.beginPath(); g.arc(cx, cy, R * 0.17, 0, Math.PI * 2); g.fillStyle = '#16a34a'; g.fill();
+      g.beginPath(); g.arc(cx, cy, R * 0.08, 0, Math.PI * 2); g.fillStyle = '#dc2626'; g.fill();
+    });
+    const board = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(2.9, 2.9, 0.28, 48), [
+      new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.7 }),
+      new THREE.MeshStandardMaterial({ map: dartTex, roughness: 0.85 }),
+      new THREE.MeshStandardMaterial({ color: 0x09090b }),
+    ]));
+    board.rotation.x = Math.PI / 2;
+    board.position.set(0, 2.2, 0);
+    scene.add(board);
+
+    const lamp = new THREE.PointLight(0xfde68a, 18, 16);
+    lamp.position.set(0, 5.2, 3.2);
+    scene.add(lamp);
+
+    dartReticle = new THREE.Mesh(
+      new THREE.RingGeometry(0.14, 0.22, 24),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide }),
+    );
+    dartReticle.position.set(0, 2.2, 0.25);
+    scene.add(dartReticle);
+  } else {
+    // 에메랄드 펠트 카지노 / 전통 마작 테이블
+    const feltTex = canvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = kind === 'mahjong' ? '#0d6b4e' : '#0f5c3a';
+      g.fillRect(0, 0, w, h);
+      speckle(g, w, h, 9000, ['rgba(255,255,255,0.05)', 'rgba(0,0,0,0.09)'], [1, 2]);
+      g.strokeStyle = 'rgba(250,204,21,0.35)'; g.lineWidth = 6;
+      if (kind === 'mahjong') g.strokeRect(110, 110, w - 220, h - 220);
+      else { g.beginPath(); g.arc(w / 2, h / 2, 175, 0, Math.PI * 2); g.stroke(); }
+    });
+    const tableW = kind === 'mahjong' ? 14.5 : 17;
+    const tableH = kind === 'mahjong' ? 14.5 : 13;
+    const felt = shadowed(new THREE.Mesh(new THREE.BoxGeometry(tableW, 0.5, tableH), new THREE.MeshStandardMaterial({ map: feltTex, roughness: 0.92 })), false, true);
+    felt.position.y = -0.25;
+    const railMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.45, metalness: 0.15 });
+    const rails = [
+      [0, 0.2, -tableH / 2 - 0.3, tableW + 1.2, 0.85, 0.65],
+      [0, 0.2, tableH / 2 + 0.3, tableW + 1.2, 0.85, 0.65],
+      [-tableW / 2 - 0.3, 0.2, 0, 0.65, 0.85, tableH + 1.2],
+      [tableW / 2 + 0.3, 0.2, 0, 0.65, 0.85, tableH + 1.2],
+    ];
+    scene.add(felt);
+    for (const [rx, ry, rz, rw, rh, rd] of rails) {
+      const r = shadowed(new THREE.Mesh(new THREE.BoxGeometry(rw, rh, rd), railMat));
+      r.position.set(rx, ry, rz);
+      scene.add(r);
+    }
+    cardStageGroup = new THREE.Group();
+    scene.add(cardStageGroup);
+  }
+
+  function makePinMesh() {
+    const g = new THREE.Group();
+    const wMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 });
+    const rMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.3 });
+    const body = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.19, 0.72, 12), wMat)); body.position.y = 0.36;
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 0.22, 10), rMat); neck.position.y = 0.82;
+    const head = shadowed(new THREE.Mesh(new THREE.SphereGeometry(0.115, 10, 10), wMat)); head.position.y = 1.02;
+    g.add(body, neck, head);
+    return g;
+  }
+
+  function makeDartMesh(colorHex = 0xef4444) {
+    const g = new THREE.Group();
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.35, 8), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.8 }));
+    tip.rotation.x = -Math.PI / 2; tip.position.z = -0.18;
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.65, 10), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.6 }));
+    barrel.rotation.x = Math.PI / 2; barrel.position.z = 0.3;
+    const flight = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.26), new THREE.MeshStandardMaterial({ color: colorHex, emissive: colorHex, emissiveIntensity: 0.35 }));
+    flight.position.z = 0.78;
+    g.add(tip, barrel, flight);
+    return g;
+  }
+
+  function makeCardMesh(card, selected = false) {
+    const geo = new THREE.BoxGeometry(1.18, 0.04, 1.66);
+    const faceMat = new THREE.MeshStandardMaterial({ map: getCardTex(card), roughness: 0.35, emissive: selected ? 0xfacc15 : 0x000000, emissiveIntensity: selected ? 0.35 : 0 });
+    const backMat = new THREE.MeshStandardMaterial({ map: getCardTex(null), roughness: 0.45 });
+    const edgeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc });
+    return shadowed(new THREE.Mesh(geo, [edgeMat, edgeMat, faceMat, backMat, edgeMat, edgeMat]));
+  }
+
+  function makeMahjongMesh(tile, selected = false) {
+    const geo = new THREE.BoxGeometry(0.76, 0.48, 1.04);
+    const faceMat = new THREE.MeshStandardMaterial({ map: getMahjongTex(tile), roughness: 0.25, emissive: selected ? 0xfacc15 : 0x000000, emissiveIntensity: selected ? 0.35 : 0 });
+    const backMat = new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.3 });
+    const sideMat = new THREE.MeshStandardMaterial({ color: 0xfffbeb, roughness: 0.35 });
+    return shadowed(new THREE.Mesh(geo, [sideMat, sideMat, faceMat, backMat, sideMat, sideMat]));
+  }
+
+  const colorIdx = new Map();
+  let colorSeq = 0;
+  function colorOf(id) {
+    if (!colorIdx.has(id)) colorIdx.set(id, COLORS[colorSeq++ % COLORS.length]);
+    return colorIdx.get(id);
+  }
+
+  let game = null;
+  let shake = 0;
+
+  function sync(g) {
+    game = g;
+    if (g.phase === 'play') {
+      hudEl.classList.remove('hidden');
+      if (isBowl) {
+        pillEl.innerHTML = `🎳 <b>${g.frame}/${g.maxFrames}F (${g.rollInFrame}구)</b> · ${esc(g.currentName)}`;
+        subEl.textContent = g.spin < 0 ? '↙ 좌커브 설정' : g.spin > 0 ? '↘ 우커브 설정' : '⬆ 직구 설정 · A 파워 투구 / B 커브';
+        powerBarEl.classList.toggle('hidden', g.stage !== 'aim');
+        powerFillEl.style.width = `${Math.round((g.power || 0.5) * 100)}%`;
+      } else if (isPub) {
+        pillEl.innerHTML = `🎯 <b>${g.round}/${g.maxRounds}R (${g.dartInTurn}/3발)</b> · ${esc(g.currentName)}`;
+        subEl.textContent = g.focus ? '✨ 호흡 집중 발동! (흔들림 최소화)' : '조준 후 A 다트 투척 / B 호흡 집중';
+        powerBarEl.classList.add('hidden');
+      } else if (kind === 'onecard') {
+        const atk = g.attackStack > 0 ? ` · ⚠️공격 +${g.attackStack}` : '';
+        pillEl.innerHTML = `🃏 <b>${esc(g.currentName)} 차례</b> · 바닥 ${SUIT_SYM[g.activeSuit] || ''}${g.topCard?.r || ''}${atk}`;
+        subEl.textContent = g.lastAction || '';
+      } else if (kind === 'poker') {
+        pillEl.innerHTML = `♠️ <b>${g.handNum}/${g.maxHands}핸드 (${g.street.toUpperCase()})</b> · 팟 ${g.pot}칩`;
+        subEl.textContent = g.lastAction || '';
+      } else if (kind === 'mahjong') {
+        pillEl.innerHTML = `🀄 <b>동${g.roundNum}국</b> · 패산 ${g.wallCount}장 · ${esc(g.currentName)} 차례`;
+        subEl.textContent = g.lastAction || '';
+      }
+    } else {
+      hudEl.classList.add('hidden');
+    }
+
+    // 모드별 3D 오브젝트 동기화
+    if (isBowl) {
+      if (bowlBallMesh && g.ball) bowlBallMesh.position.set(g.ball.x, 0.42, g.ball.z);
+      if (aimArrow) {
+        aimArrow.visible = g.stage === 'aim';
+        aimArrow.position.set(g.aimX || 0, 0.14, 7.2);
+        aimArrow.rotation.z = -(g.aimAngle || 0);
+      }
+      const keep = new Set();
+      for (const p of g.pins || []) {
+        keep.add(p.id);
+        let m = pinMeshes.get(p.id);
+        if (!m) { m = makePinMesh(); scene.add(m); pinMeshes.set(p.id, m); }
+        m.position.set(p.x, 0, p.z);
+        m.rotation.z = p.tilt || 0;
+        m.rotation.x = p.standing ? 0 : (p.tilt || 0) * 0.6;
+      }
+      for (const [id, m] of pinMeshes) if (!keep.has(id)) { scene.remove(m); pinMeshes.delete(id); }
+    } else if (isPub) {
+      if (dartReticle && g.aim) {
+        dartReticle.position.set(g.aim.x, 2.2 + g.aim.y, 0.22);
+        dartReticle.material.color.setHex(g.focus ? 0x4ade80 : 0x38bdf8);
+      }
+      if (g.flying) {
+        if (!flyingDartMesh) { flyingDartMesh = makeDartMesh(0xfacc15); scene.add(flyingDartMesh); }
+        const p = g.flying.p;
+        flyingDartMesh.visible = true;
+        flyingDartMesh.position.set(g.flying.tx * p, 2.2 + g.flying.ty * p + Math.sin(p * Math.PI) * 1.15, 7.5 * (1 - p) + 0.16);
+        flyingDartMesh.rotation.x = (0.5 - p) * 0.45;
+      } else if (flyingDartMesh) {
+        flyingDartMesh.visible = false;
+      }
+      const keep = new Set();
+      for (const d of g.stuckDarts || []) {
+        keep.add(d.id);
+        if (!stuckDartMeshes.has(d.id)) {
+          const dm = makeDartMesh(parseInt(colorOf(d.owner).slice(1), 16));
+          dm.position.set(d.x, 2.2 + d.y, 0.18);
+          dm.userData.wiggle = 0.4;
+          scene.add(dm);
+          stuckDartMeshes.set(d.id, dm);
+        }
+      }
+      for (const [id, m] of stuckDartMeshes) if (!keep.has(id)) { scene.remove(m); stuckDartMeshes.delete(id); }
+    } else if (cardStageGroup) {
+      // 카드/마작 테이블 동적 재구성 (저빈도 턴제이므로 깨끗하게 갱신)
+      while (cardStageGroup.children.length) cardStageGroup.remove(cardStageGroup.children[0]);
+      selectedCardMesh = null;
+
+      if (kind === 'onecard') {
+        // 중앙 덱 + 버린 카드
+        const deck = makeCardMesh(null, false); deck.position.set(-1.6, 0.18, -0.5);
+        cardStageGroup.add(deck);
+        if (g.topCard) {
+          const top = makeCardMesh(g.topCard, false); top.position.set(1.2, 0.12, -0.5);
+          cardStageGroup.add(top);
+        }
+        const hand = g.viewHand || [];
+        hand.forEach((c, i) => {
+          const sel = i === g.viewCursor;
+          const m = makeCardMesh(c, sel);
+          const x = (i - (hand.length - 1) / 2) * Math.min(1.3, 12 / Math.max(1, hand.length));
+          m.position.set(x, sel ? 1.2 : 0.65, 4.4);
+          m.rotation.x = 0.72;
+          if (sel) { m.userData.baseY = 1.2; selectedCardMesh = m; }
+          cardStageGroup.add(m);
+        });
+      } else if (kind === 'poker') {
+        // 중앙 커뮤니티 카드 5장 + 칩 스택
+        (g.community || []).forEach((c, i) => {
+          const m = makeCardMesh(c, false);
+          m.position.set((i - 2) * 1.45, 0.08, -1.0);
+          cardStageGroup.add(m);
+        });
+        const chipStacks = Math.min(8, Math.max(1, Math.floor((g.pot || 0) / 40)));
+        for (let s = 0; s < chipStacks; s++) {
+          const ch = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.25 + (s % 3) * 0.14, 16), new THREE.MeshStandardMaterial({ color: s % 2 ? 0xef4444 : 0xfacc15, roughness: 0.3 })));
+          ch.position.set((s - chipStacks / 2) * 0.85, 0.18, 1.3);
+          cardStageGroup.add(ch);
+        }
+        (g.viewHole || []).forEach((c, i) => {
+          const m = makeCardMesh(c, true);
+          m.position.set((i - 0.5) * 1.65, 0.9, 4.4);
+          m.rotation.x = 0.72;
+          cardStageGroup.add(m);
+        });
+      } else if (kind === 'mahjong') {
+        // 4인 버림패 강(River) + 내 14장 손패 랙
+        const seatPos = [[0, 2.3, 0], [2.4, 0, -Math.PI / 2], [0, -2.3, Math.PI], [-2.4, 0, Math.PI / 2]];
+        (g.seats || []).forEach((st, sIdx) => {
+          const [sx, sz, rot] = seatPos[sIdx % 4];
+          const grp = new THREE.Group();
+          grp.position.set(sx, 0, sz); grp.rotation.y = rot;
+          (st.discards || []).forEach((t, di) => {
+            const tm = makeMahjongMesh(t, false);
+            tm.scale.setScalar(0.68);
+            tm.position.set(((di % 6) - 2.5) * 0.58, 0.18, Math.floor(di / 6) * 0.78);
+            grp.add(tm);
+          });
+          cardStageGroup.add(grp);
+        });
+        const hand = g.viewHand || [];
+        hand.forEach((t, i) => {
+          const sel = i === g.viewCursor;
+          const m = makeMahjongMesh(t, sel);
+          m.position.set((i - (hand.length - 1) / 2) * 0.84, sel ? 1.1 : 0.65, 5.6);
+          m.rotation.x = 0.85;
+          if (sel) { m.userData.baseY = 1.1; selectedCardMesh = m; }
+          cardStageGroup.add(m);
+        });
+      }
+    }
+
+    session.renderUI(g);
+  }
+
+  const sound = createSound(kind, $('soundBtn'));
+  const sfx = (name, x) => sound.sfx(name, x == null ? {} : { pan: Math.max(-1, Math.min(1, x / 10)) });
+  const session = createViewerSession({
+    gameKind: kind,
+    params,
+    colorOf,
+    sound,
+    sfx,
+    onSync: sync,
+    onFx,
+    formatResult: (p) => p.scoreText || `${p.score}점`,
+    musicLevels: [0.15, 0.24],
+  });
+  const { net, popAt } = session;
+
+  function onFx(m) {
+    if (m.fx === 'strike') {
+      spawnParticles(0, 1.4, -9, 0xfacc15, 28, 8.5);
+      popAt(0, 2.3, -9, m.label || '⚡ STRIKE!!', 'big');
+      shake = Math.max(shake, 0.45);
+      sfx('strikeFanfare');
+    } else if (m.fx === 'spare') {
+      spawnParticles(0, 1.3, -9, 0x38bdf8, 18, 6.5);
+      popAt(0, 2.1, -9, m.label || '✨ SPARE!', 'big');
+      shake = Math.max(shake, 0.25);
+      sfx('strikeFanfare');
+    } else if (m.fx === 'pin') {
+      spawnParticles(m.x || 0, 0.9, m.z || -9, 0xfef08a, 8, 5.5);
+      shake = Math.max(shake, 0.14);
+      sfx('pinCrash', m.x);
+    } else if (m.fx === 'bullseye') {
+      spawnParticles(m.x || 0, 2.2 + (m.y || 0), 0.3, 0xfacc15, 24, 7.5);
+      popAt(m.x || 0, 2.6 + (m.y || 0), 0.3, m.label || '🎯 BULLSEYE!', 'big');
+      shake = Math.max(shake, 0.28);
+      sfx('bullseyeBell', m.x);
+    } else if (m.fx === 'triple') {
+      spawnParticles(m.x || 0, 2.2 + (m.y || 0), 0.3, 0x38bdf8, 16, 6);
+      popAt(m.x || 0, 2.5 + (m.y || 0), 0.3, m.label || 'TRIPLE!', 'big');
+      sfx('bullseyeBell', m.x);
+    } else if (m.fx === 'dartHit') {
+      spawnParticles(m.x || 0, 2.2 + (m.y || 0), 0.25, 0xfef08a, 6, 3.5);
+      if (m.label) popAt(m.x || 0, 2.5 + (m.y || 0), 0.25, m.label, '');
+      sfx('dartThud', m.x);
+    } else if (m.fx === 'playCard') {
+      if (m.card) launchArc(makeCardMesh(m.card, false), new THREE.Vector3(0, 1.2, 4.4), new THREE.Vector3(1.2, 0.2, -0.5), 2.3, 0.34, Math.PI * 2);
+      if (m.label) popAt(1.2, 1.8, -0.5, m.label, m.label.includes('원카드') ? 'big' : '');
+      sfx('cardSlide');
+    } else if (m.fx === 'chip') {
+      const chip = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.22, 16), new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.25 }));
+      launchArc(chip, new THREE.Vector3(0, 0.8, 4.4), new THREE.Vector3(0, 0.25, 1.3), 2.1, 0.36, Math.PI);
+      if (m.label) popAt(0, 1.8, 1.3, m.label, '');
+      sfx('chipClink');
+    } else if (m.fx === 'potWin') {
+      spawnParticles(0, 1.5, 1.0, 0xfacc15, 24, 7.5);
+      popAt(0, 2.3, 0, m.label || '🏆 POT WIN!', 'big');
+      sfx('mahjongFanfare');
+    } else if (m.fx === 'discard') {
+      if (m.tile) launchArc(makeMahjongMesh(m.tile, false), new THREE.Vector3(0, 1.1, 5.4), new THREE.Vector3(0, 0.25, 2.1), 1.8, 0.28, Math.PI * 0.5);
+      sfx('tileClack');
+    } else if (m.fx === 'riichi') {
+      spawnParticles(0, 1.5, 2.5, 0xf97316, 18, 6.5);
+      popAt(0, 2.2, 2.5, m.label || '🔥 리치!', 'big');
+      sfx('riichiGong');
+    } else if (m.fx === 'mahjongWin') {
+      spawnParticles(0, 1.8, 0, 0xfacc15, 28, 8);
+      popAt(0, 2.4, 0, m.label || '🀄 화료!', 'big');
+      shake = Math.max(shake, 0.32);
+      sfx('mahjongFanfare');
+    } else if (m.fx === 'throw') {
+      sfx(isBowl ? 'bowlRoll' : isPub ? 'dartWhoosh' : 'dash');
+    } else if (m.fx === 'deal' || m.fx === 'draw') {
+      sfx('cardDeal');
+    } else if (m.fx === 'spin' || m.fx === 'focus') {
+      sfx('tick');
+    } else if (m.fx === 'bad' || m.fx === 'fold') {
+      sfx('hurt');
+    }
+  }
+
+  const { composer } = createComposer({ renderer, scene, camera, bloom: [0.38, 0.45, 0.88], fov: [56, 44] });
+  const camPos = playCam.clone();
+  const clock = new THREE.Timer();
+
+  function loop() {
+    clock.update();
+    const dt = Math.min(0.05, clock.getDelta());
+    const t = clock.getElapsed();
+    skyUpdate(t);
+
+    // 선택된 카드/마작패 부드러운 호흡 애니메이션
+    if (selectedCardMesh) {
+      selectedCardMesh.position.y = (selectedCardMesh.userData.baseY || 1.1) + Math.sin(t * 5.5) * 0.08;
+    }
+    // 날아가는 카드 · 마작패 · 포커칩 포물선 애니메이션
+    for (let i = flyingAnims.length - 1; i >= 0; i--) {
+      const a = flyingAnims[i];
+      a.age += dt;
+      const u = Math.min(1, a.age / a.dur);
+      const ease = 1 - (1 - u) * (1 - u);
+      a.m.position.lerpVectors(a.from, a.to, ease);
+      a.m.position.y += Math.sin(u * Math.PI) * a.arcH;
+      a.m.rotation.y = a.spinY * u;
+      if (u >= 1) { scene.remove(a.m); flyingAnims.splice(i, 1); }
+    }
+    // 볼링공 회전 & 네온 잔상 파티클
+    if (isBowl && bowlBallMesh && game && game.ball && game.ball.active) {
+      const dz = prevBowlZ - bowlBallMesh.position.z;
+      bowlBallMesh.rotation.x -= Math.max(0.05, Math.abs(dz)) * 3.2;
+      bowlBallMesh.rotation.z -= (game.spin || 0) * dt * 8;
+      if (Math.random() < 0.45) spawnParticles(bowlBallMesh.position.x, 0.25, bowlBallMesh.position.z + 0.35, 0x38bdf8, 1, 1.6);
+      prevBowlZ = bowlBallMesh.position.z;
+    } else if (isBowl && bowlBallMesh) {
+      prevBowlZ = bowlBallMesh.position.z;
+    }
+    // 다트 조준점 호흡 + 꽂힌 다트 탄성 진동
+    if (isPub && dartReticle) {
+      dartReticle.scale.setScalar(1 + Math.sin(t * 7) * 0.12);
+    }
+    if (isPub) {
+      for (const dm of stuckDartMeshes.values()) {
+        if (dm.userData.wiggle > 0) {
+          dm.userData.wiggle = Math.max(0, dm.userData.wiggle - dt);
+          const amp = dm.userData.wiggle * 0.38;
+          dm.rotation.x = Math.sin(t * 55) * amp;
+          dm.rotation.y = Math.cos(t * 48) * amp;
+        }
+      }
+    }
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.age += dt;
+      pt.vy -= 14 * dt;
+      pt.m.position.x += pt.vx * dt;
+      pt.m.position.y = Math.max(0.1, pt.m.position.y + pt.vy * dt);
+      pt.m.position.z += pt.vz * dt;
+      pt.m.scale.setScalar(Math.max(0.01, 1 - pt.age / pt.life));
+      if (pt.age >= pt.life) { scene.remove(pt.m); particles.splice(i, 1); }
+    }
+
+    const want = !game || game.phase === 'lobby'
+      ? new THREE.Vector3(Math.sin(t * 0.2) * 10, playCam.y + 1.5, Math.cos(t * 0.2) * 10)
+      : playCam;
+    camPos.lerp(want, 1 - Math.exp(-dt * 3.5));
+    camera.position.copy(camPos);
+    if (shake > 0.002) {
+      camera.position.x += (Math.random() - 0.5) * shake;
+      camera.position.y += (Math.random() - 0.5) * shake;
+      shake *= Math.exp(-dt * 9);
+    }
+    camera.lookAt(playTarget);
+
+    session.projectPops(camera, innerWidth, innerHeight);
+    session.tickHUD(game);
+    composer.render(dt);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  window[`__${kind}`] = { sound, scene, camera, renderer, get game() { return game; }, net, THREE };
+}

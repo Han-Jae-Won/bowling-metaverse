@@ -109,7 +109,13 @@ header .score { font-weight: 800; color: #fcd34d; font-size: 1.25em; }
 .btn small { font-size: .75em; opacity: .85; margin-top: 2px; position: relative; z-index: 1; }
 .btn.a { right: 0; top: 8%; background: radial-gradient(circle at 35% 30%, #fb7185, #be123c); box-shadow: 0 7px 0 #7f0d27, 0 12px 20px rgba(0,0,0,.5); }
 .btn.b { left: 0; bottom: 8%; background: radial-gradient(circle at 35% 30%, #60a5fa, #1d4ed8); box-shadow: 0 7px 0 #142f7a, 0 12px 20px rgba(0,0,0,.5); }
-.btn.down { transform: translateY(5px); box-shadow: 0 2px 0 rgba(0,0,0,.6); filter: brightness(1.15); }
+.btn.down { transform: translateY(5px) scale(0.95); box-shadow: 0 2px 0 rgba(0,0,0,.6); filter: brightness(1.18); }
+.btn.pulse::after {
+  content: ''; position: absolute; inset: 0; border-radius: 50%;
+  border: 3px solid rgba(255,255,255,0.85); pointer-events: none;
+  animation: padPulse 0.28s ease-out forwards;
+}
+@keyframes padPulse { from { transform: scale(0.75); opacity: 0.9; } to { transform: scale(1.22); opacity: 0; } }
 .btn i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(0,0,0,.45); }
 
 @media (orientation: portrait) {

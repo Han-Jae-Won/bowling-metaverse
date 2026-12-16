@@ -21,6 +21,11 @@ const { EscapeGame } = require('./escape');
 const { WizardGame } = require('./wizard');
 const { CyberGame } = require('./cyber');
 const { GENRE_GAMES } = require('./genres');
+const { OneCardGame } = require('./onecard');
+const { PokerGame } = require('./poker');
+const { MahjongGame } = require('./mahjong');
+const { BowlingGame } = require('./bowling');
+const { DartsGame } = require('./darts');
 
 // 게임패드형 게임 목록. 새 게임은 PartyGame(./base)을 상속해 여기에 추가한다.
 const PARTY = {
@@ -45,6 +50,11 @@ const PARTY = {
   escape: EscapeGame,
   wizard: WizardGame,
   cyber: CyberGame,
+  onecard: OneCardGame,
+  poker: PokerGame,
+  mahjong: MahjongGame,
+  bowling: BowlingGame,
+  darts: DartsGame,
   ...GENRE_GAMES,
 };
 

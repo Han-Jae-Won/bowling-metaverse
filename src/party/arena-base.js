@@ -26,6 +26,9 @@ class ArenaGame extends PartyGame {
     this.bombAt = 0;       // tag explosion timestamp
     this.grid = [];        // paint: 10x10 owner index (-1 or card index)
     this.hill = { x: 0, z: 0, r: 3.1, moveAt: 0 }; // king
+    this.pickups = [];     // { id, kind:'speed'|'ink', x, z }
+    this.bouncePads = [];  // fall: [{ id, x, z }]
+    this.nextPickup = 0;
     this.seq = 0;
   }
 
@@ -40,6 +43,7 @@ class ArenaGame extends PartyGame {
     }
     this.lastTick = now;
     this.endsAt = now + (cfg.durationMs || 95000);
+    this.nextPickup = now + 4000;
     this.setupMode(now);
   }
 
@@ -68,6 +72,12 @@ class ArenaGame extends PartyGame {
         { id: 2, x: -3.2, z: -0.5, len: 4.5, angle: 1.2, speed: -2.2 },
         { id: 3, x: 3.2, z: -0.5, len: 4.5, angle: 2.5, speed: 2.2 },
         { id: 4, x: 0, z: -6.5, len: 5.5, angle: 0.7, speed: -2.4 },
+      ];
+      this.bouncePads = [
+        { id: 1, x: -4.2, z: 8.2 },
+        { id: 2, x: 4.2, z: 8.2 },
+        { id: 3, x: 0, z: 2.4 },
+        { id: 4, x: 0, z: -3.6 },
       ];
     } else if (mode === 'tag') {
       this.cards.forEach((c, i) => {
@@ -329,6 +339,15 @@ class ArenaGame extends PartyGame {
           }
         }
       }
+      for (const bp of this.bouncePads) {
+        for (const c of this.cards) {
+          if (c.alive && c.y < 0.2 && Math.hypot(c.x - bp.x, c.z - bp.z) < 1.25) {
+            c.jumpUntil = now + 680;
+            c.vz = -11.5;
+            this.emit({ type: 'fx', fx: 'powerup', label: '🚀 점프 패드!', player: c.clientId, x: bp.x, z: bp.z });
+          }
+        }
+      }
       for (const c of this.cards) {
         if (c.z <= -11.2) {
           c.score += 10;
@@ -380,6 +399,30 @@ class ArenaGame extends PartyGame {
         }
       }
     }
+
+    // 아레나 공용 파워업 스폰
+    if (now >= this.nextPickup && this.pickups.length < 2 && mode !== 'fall') {
+      this.nextPickup = now + 5500;
+      const kind = mode === 'paint' ? 'ink' : 'speed';
+      this.pickups.push({ id: ++this.seq, kind, x: r2((this.random() - 0.5) * 14), z: r2((this.random() - 0.5) * 14) });
+    }
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const pk = this.pickups[i];
+      const taker = this.cards.find((c) => c.alive && Math.hypot(c.x - pk.x, c.z - pk.z) < 1.35);
+      if (taker) {
+        this.pickups.splice(i, 1);
+        taker.readyA = 0; taker.readyB = 0;
+        if (pk.kind === 'ink') {
+          const idx = this.cards.indexOf(taker);
+          for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) this.paintAt(taker.x + dx * 1.9, taker.z + dz * 1.9, idx);
+          this.emit({ type: 'fx', fx: 'powerup', label: '🎨 메가 잉크!', player: taker.clientId, x: pk.x, z: pk.z });
+        } else {
+          taker.dashUntil = now + 700;
+          taker.invUntil = Math.max(taker.invUntil, now + 1800);
+          this.emit({ type: 'fx', fx: 'powerup', label: '⚡ 부스터!', player: taker.clientId, x: pk.x, z: pk.z });
+        }
+      }
+    }
     this.dirty = true;
   }
 
@@ -424,6 +467,8 @@ class ArenaGame extends PartyGame {
       bombLeft: this.cfg.mode === 'tag' ? Math.max(0, this.bombAt - this.now()) : 0,
       grid: this.cfg.mode === 'paint' ? this.grid : null,
       hill: this.cfg.mode === 'king' ? this.hill : null,
+      pickups: this.pickups,
+      bouncePads: this.bouncePads,
     };
   }
 }

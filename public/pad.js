@@ -7,6 +7,26 @@
 
   let net = null, myId = null, game = null, wasHot = false, wakeLock = null;
   const buzz = (ms) => { if (navigator.vibrate) navigator.vibrate(ms); };
+  let padCtx = null;
+  function tapSfx(freq = 560, dur = 0.045) {
+    if (localStorage.getItem('sound.on') === '0') return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!padCtx) padCtx = new AC();
+      if (padCtx.state === 'suspended') padCtx.resume();
+      const t = padCtx.currentTime;
+      const osc = padCtx.createOscillator();
+      const g = padCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.45, t + dur);
+      g.gain.setValueAtTime(0.08, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(g); g.connect(padCtx.destination);
+      osc.start(t); osc.stop(t + dur + 0.01);
+    } catch {}
+  }
 
   // ---------- 조작 방식 (8방향 D-pad / 360° 아날로그 / 키보드) ----------
   const MODES = ['dpad', 'analog', 'keyboard'];
@@ -264,8 +284,12 @@
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       el.classList.add('down');
+      el.classList.remove('pulse');
+      void el.offsetWidth;
+      el.classList.add('pulse');
       net && net.send({ type: 'button', b });
       buzz(12);
+      tapSfx(b === 'A' ? 620 : 480);
     });
     const up = () => el.classList.remove('down');
     el.addEventListener('pointerup', up);
@@ -366,8 +390,9 @@
     if (!isMe && !isByMe) return;
     if (isMe) {
       if (m.fx === 'eat' || m.fx === 'collect' || m.fx === 'harvest' || m.fx === 'serve' || m.fx === 'deliver' || m.fx === 'catch') buzz((m.pts >= 3 || m.grow >= 3) ? [30, 20, 60] : 25);
-      else if (m.fx === 'perfect' || m.fx === 'lap' || m.fx === 'bite') buzz([35, 25, 65]);
-      else if (m.fx === 'good' || m.fx === 'kick' || m.fx === 'putt' || m.fx === 'flip' || m.fx === 'clash' || m.fx === 'spray' || m.fx === 'build') buzz(22);
+      else if (m.fx === 'perfect' || m.fx === 'lap' || m.fx === 'bite' || m.fx === 'strike' || m.fx === 'bullseye' || m.fx === 'potWin' || m.fx === 'mahjongWin') buzz([40, 25, 40, 25, 80]);
+      else if (m.fx === 'spare' || m.fx === 'triple' || m.fx === 'riichi') buzz([35, 25, 60]);
+      else if (m.fx === 'good' || m.fx === 'kick' || m.fx === 'putt' || m.fx === 'flip' || m.fx === 'clash' || m.fx === 'spray' || m.fx === 'build' || m.fx === 'playCard' || m.fx === 'chip' || m.fx === 'dartHit' || m.fx === 'discard') buzz(22);
       else if (m.fx === 'boost' || m.fx === 'multiball') buzz([25, 20, 45]);
       else if (m.fx === 'bombPass') buzz([80, 40, 80]);
       else if (m.fx === 'caught') buzz([250, 80, 250]);

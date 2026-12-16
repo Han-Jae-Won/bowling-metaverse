@@ -20,7 +20,7 @@ class SportsGame extends PartyGame {
     c.charge = 0; c.charging = false;
     c.alive = true; c.respawnAt = 0;
     c.readyA = 0; c.readyB = 0;
-    c.boostUntil = 0; c.stunUntil = 0;
+    c.boostUntil = 0; c.stunUntil = 0; c.giantUntil = 0; c.powerUntil = 0;
   }
 
   resetGame() {
@@ -31,6 +31,9 @@ class SportsGame extends PartyGame {
     this.holePos = { x: 0, z: -9.5 };
     this.obstacles = [];
     this.pads = [];
+    this.pickups = []; // { id, kind:'box'|'rice'|'orb', x, z }
+    this.nextPickup = 0;
+    this.fever = false;
     this.shots = [];
     this.seq = 0;
     this.ringRadius = 8.5;
@@ -47,6 +50,8 @@ class SportsGame extends PartyGame {
     }
     this.lastTick = now;
     this.endsAt = now + (cfg.durationMs || 120000);
+    this.nextPickup = now + 3500;
+    this.fever = false;
     this.setupMode(now);
   }
 
@@ -169,12 +174,14 @@ class SportsGame extends PartyGame {
     } else if (cfg.mode === 'sumo') {
       c.readyA = now + 700;
       const dx = Math.sin(c.h), dz = Math.cos(c.h);
-      c.vx += dx * 9.5; c.vz += dz * 9.5;
+      const mult = now < c.giantUntil ? 1.55 : 1.0;
+      c.vx += dx * 9.5 * mult; c.vz += dz * 9.5 * mult;
       for (const o of this.cards) {
         if (o === c || !o.alive) continue;
         const ox = o.x - c.x, oz = o.z - c.z, d = Math.hypot(ox, oz) || 1;
-        if (d < 2.2) {
-          o.vx += (ox / d) * 11.5; o.vz += (oz / d) * 11.5;
+        if (d < (now < c.giantUntil ? 2.8 : 2.2)) {
+          const resist = now < o.giantUntil ? 0.55 : 1.0;
+          o.vx += (ox / d) * 11.5 * mult * resist; o.vz += (oz / d) * 11.5 * mult * resist;
           o.lastHitBy = c.clientId;
           this.emit({ type: 'fx', fx: 'clash', player: c.clientId, x: r2(o.x), z: r2(o.z) });
         }
@@ -280,6 +287,41 @@ class SportsGame extends PartyGame {
     else if (cfg.mode === 'ball') this.tickBall(dt, now);
     else if (cfg.mode === 'golf') this.tickGolf(dt, now);
     else if (cfg.mode === 'sumo') this.tickSumo(dt, now);
+
+    // 피버 타임(종료 25초 전) & 장르별 재미 아이템 스폰
+    if (!this.fever && this.endsAt && this.endsAt - now <= 25000) {
+      this.fever = true;
+      this.emit({ type: 'fx', fx: 'fever' });
+    }
+    if (now >= this.nextPickup && this.pickups.length < 2 && cfg.mode !== 'golf') {
+      this.nextPickup = now + 5500;
+      if (cfg.mode === 'racing') {
+        const spot = [{ x: 10.2, z: 3 }, { x: -10.2, z: -3 }, { x: 4, z: -7.5 }, { x: -4, z: 7.5 }][Math.floor(this.random() * 4)];
+        this.pickups.push({ id: ++this.seq, kind: 'box', x: spot.x, z: spot.z });
+      } else if (cfg.mode === 'sumo') {
+        const a = this.random() * Math.PI * 2;
+        this.pickups.push({ id: ++this.seq, kind: 'rice', x: r2(Math.cos(a) * 3.5), z: r2(Math.sin(a) * 3.5) });
+      } else if (cfg.mode === 'ball') {
+        this.pickups.push({ id: ++this.seq, kind: 'orb', x: r2((this.random() - 0.5) * 14), z: r2((this.random() - 0.5) * 10) });
+      }
+    }
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const pk = this.pickups[i];
+      const taker = this.cards.find((c) => c.alive && Math.hypot(c.x - pk.x, c.z - pk.z) < 1.35);
+      if (taker) {
+        this.pickups.splice(i, 1);
+        if (pk.kind === 'rice') {
+          taker.giantUntil = now + 6500;
+          taker.score += 2;
+          this.emit({ type: 'fx', fx: 'powerup', label: '🍙 거대화!', player: taker.clientId, x: pk.x, z: pk.z });
+        } else {
+          taker.boostUntil = Math.max(taker.boostUntil, now + 2200);
+          taker.powerUntil = now + 5000;
+          taker.readyB = 0;
+          this.emit({ type: 'fx', fx: 'powerup', label: pk.kind === 'box' ? '⚡ 터보 아이템!' : '🔥 슈퍼 파워!', player: taker.clientId, x: pk.x, z: pk.z });
+        }
+      }
+    }
     this.dirty = true;
   }
 
@@ -420,11 +462,12 @@ class SportsGame extends PartyGame {
   }
 
   scoreTeamGoal(team) {
-    this.teamScore[team]++;
+    const pts = this.fever ? 2 : 1;
+    this.teamScore[team] += pts;
     for (const c of this.cards) {
       if (c.team === team) c.score = this.teamScore[team];
     }
-    this.emit({ type: 'fx', fx: 'goal', team, score: [...this.teamScore] });
+    this.emit({ type: 'fx', fx: 'goal', team, pts, score: [...this.teamScore] });
     const winScore = this.cfg.winScore || 7;
     if (this.teamScore[team] >= winScore) {
       const label = team === 0 ? '🔵 블루 팀' : '🔴 레드 팀';
@@ -568,7 +611,7 @@ class SportsGame extends PartyGame {
     return {
       x: r2(c.x), y: r2(c.y), z: r2(c.z), h: r2(c.h),
       team: c.team, alive: c.alive, lap: c.lap, holeDone: c.holeDone,
-      boost: now < c.boostUntil, stun: now < c.stunUntil,
+      boost: now < c.boostUntil, stun: now < c.stunUntil, giant: now < c.giantUntil,
       coolA: Math.max(0, c.readyA - now) / 1800,
       coolB: Math.max(0, c.readyB - now) / 2400,
     };
@@ -578,12 +621,14 @@ class SportsGame extends PartyGame {
     return {
       genreMode: this.cfg.mode,
       genreSub: this.cfg.sub || null,
+      fever: this.fever,
       ball: this.ball ? { x: r2(this.ball.x), y: r2(this.ball.y), z: r2(this.ball.z) } : null,
       teamScore: this.teamScore,
       hole: this.hole,
       holePos: this.holePos,
       obstacles: this.obstacles,
       pads: this.pads,
+      pickups: this.pickups,
       shots: this.shots.map((s) => ({ id: s.id, x: r2(s.x), z: r2(s.z) })),
       ringRadius: r2(this.ringRadius),
     };

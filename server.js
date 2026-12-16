@@ -54,8 +54,10 @@ function isLocalHost(host) {
 }
 
 /** 휴대폰에서 열 컨트롤러 주소. localhost로 열었으면 LAN IP + HTTPS 포트로 바꿔 준다. */
-function controllerUrl(req, room) {
-  const q = `/controller.html?room=${encodeURIComponent(room)}`;
+function controllerUrl(req, room, kind) {
+  // 볼링은 controller.html, 파티 게임은 공용 컨트롤러 play.html
+  const page = kind && kind !== 'bowling' ? 'play.html' : 'controller.html';
+  const q = `/${page}?room=${encodeURIComponent(room)}`;
   const host = req.headers['x-forwarded-host'] || req.headers.host;
   if (isLocalHost(host) && HTTPS_PORT) {
     const ip = lanAddresses()[0];
@@ -69,6 +71,8 @@ function controllerUrl(req, room) {
   }
   return `${proto}://${host}${q}`;
 }
+
+const roomKind = (rooms, code) => { const r = rooms.rooms.get(code); return r ? r.kind : null; };
 
 const MAX_SWING_LOG = 256 * 1024;
 
@@ -112,7 +116,7 @@ async function handleHttp(req, res, rooms) {
   if (url.pathname === '/qr.svg') {
     const room = (url.searchParams.get('room') || '').toUpperCase();
     if (!RoomManager.isValidCode(room)) { res.writeHead(400); return res.end('bad room'); }
-    const link = controllerUrl(req, room);
+    const link = controllerUrl(req, room, roomKind(rooms, room));
     const svg = await QRCode.toString(link, { type: 'svg', margin: 1, width: 240 });
     res.writeHead(200, { 'Content-Type': MIME['.svg'], 'Cache-Control': 'no-store' });
     return res.end(svg);
@@ -122,7 +126,7 @@ async function handleHttp(req, res, rooms) {
     const room = (url.searchParams.get('room') || '').toUpperCase();
     if (!RoomManager.isValidCode(room)) { res.writeHead(400); return res.end('bad room'); }
     res.writeHead(200, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store' });
-    return res.end(JSON.stringify({ url: controllerUrl(req, room) }));
+    return res.end(JSON.stringify({ url: controllerUrl(req, room, roomKind(rooms, room)) }));
   }
 
   if (url.pathname === '/healthz') { res.writeHead(200); return res.end('ok'); }

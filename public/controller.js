@@ -186,6 +186,8 @@
   // ---------- 서버 메시지 ----------
   function onMessage(msg) {
     if (msg.type === 'welcome') {
+      // 볼링이 아닌 방(파티 게임)이면 공용 컨트롤러로
+      if (msg.kind && msg.kind !== 'bowling') { net.close(); location.replace(`play.html?room=${msg.room}`); return; }
       myId = msg.id;
       $('nameLabel').textContent = msg.name;
       if (msg.game) onGame(msg.game);

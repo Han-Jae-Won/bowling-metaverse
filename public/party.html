@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>모션 게임 화면</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="viewer party">
+  <main>
+    <section class="stage">
+      <div class="view">
+        <canvas id="cv"></canvas>
+        <div id="hud" class="turn hidden"></div>
+        <div id="banner" class="banner hidden"></div>
+      </div>
+      <div class="scorewrap"><table id="score" class="score rank"></table></div>
+    </section>
+    <aside>
+      <div class="roombox">
+        <div id="gameName" class="gamename"></div>
+        <div>방 코드</div>
+        <div id="roomCode" class="code">····</div>
+        <img id="qr" alt="컨트롤러 QR" />
+        <a id="ctrlLink" class="small" target="_blank"></a>
+        <div id="conn" class="dot">연결 중</div>
+      </div>
+      <button id="startBtn" class="primary newgame">▶ 시작</button>
+      <h3>플레이어 <span id="pCount"></span></h3>
+      <ul id="players" class="players"><li class="muted">휴대폰으로 QR을 찍어 들어오세요</li></ul>
+      <p id="howto" class="hint"></p>
+      <button id="newGame" class="newgame">처음으로 (대기실)</button>
+      <a href="/" class="small">← 다른 게임 고르기</a>
+    </aside>
+  </main>
+  <script src="net.js"></script>
+  <script src="party.js"></script>
+</body>
+</html>

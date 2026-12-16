@@ -3,6 +3,7 @@
  * 가을 마당 멍석 위 원목 윷판, 4개의 3D 반원통 윷가락 공중 회전 투척, 업기(스택) 말, 도착 예고 아치.
  */
 import * as THREE from 'three';
+import { keepNatural } from './natural.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createSound } from './sound.js';
@@ -25,19 +26,19 @@ const SLOT_COLORS = [
 ];
 
 // ======================= 렌더러, 장면 =======================
-const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: 1.08 });
+const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: 0.95 });
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x1f1712);
 scene.fog = new THREE.Fog(0x1f1712, 28, 76);
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.42;
+scene.environmentIntensity = 0.22;
 
 const camera = new THREE.PerspectiveCamera(38, 1, 0.2, 160);
 camera.position.set(0, 14, 11);
 
-scene.add(new THREE.HemisphereLight(0xffe9c8, 0x453020, 0.95));
-const sun = new THREE.DirectionalLight(0xffebd0, 2.5);
+scene.add(new THREE.HemisphereLight(0xffe9c8, 0x453020, 0.57));
+const sun = new THREE.DirectionalLight(0xffebd0, 2.0);
 sun.position.set(9, 19, 11);
 sun.castShadow = true;
 sun.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
@@ -398,7 +399,8 @@ function onFx(m) {
 }
 
 // ======================= 후처리 & 카메라 =======================
-const { composer } = createComposer({ renderer, scene, camera, bloom: [0.35, 0.5, 0.9], fov: [56, 38] });
+const { composer } = createComposer({ renderer, scene, camera, bloom: [0.16, 0.35, 0.96], fov: [56, 38] });
+keepNatural(scene);
 const camPos = new THREE.Vector3(0.6, 15, 11.5), camTarget = new THREE.Vector3(0.6, 0, 0);
 
 function updateCamera(dt, t) {

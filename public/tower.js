@@ -3,6 +3,7 @@
  * 36층 나선형 석조 유적 타워, 나무 사다리, 에메랄드 뱀 미끄럼틀, 정상 황금 왕관, 회전 주사위.
  */
 import * as THREE from 'three';
+import { keepNatural } from './natural.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createSound } from './sound.js';
@@ -15,19 +16,19 @@ const W = window.TowerWorld;
 const params = new URLSearchParams(location.search);
 const LOW = isLowQuality(params);
 
-const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: 1.1 });
+const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: 0.95 });
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x162426);
 scene.fog = new THREE.Fog(0x162426, 26, 76);
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.45;
+scene.environmentIntensity = 0.22;
 
 const camera = new THREE.PerspectiveCamera(42, 1, 0.2, 160);
 camera.position.set(0, 12, 16);
 
-scene.add(new THREE.HemisphereLight(0xd9f99d, 0x1e293b, 0.95));
-const sun = new THREE.DirectionalLight(0xfff1d6, 2.3);
+scene.add(new THREE.HemisphereLight(0xd9f99d, 0x1e293b, 0.57));
+const sun = new THREE.DirectionalLight(0xfff1d6, 1.84);
 sun.position.set(12, 24, 14);
 sun.castShadow = true;
 sun.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
@@ -213,7 +214,8 @@ function onFx(m) {
   }
 }
 
-const { composer } = createComposer({ renderer, scene, camera, bloom: [0.42, 0.5, 0.86], fov: [56, 42] });
+const { composer } = createComposer({ renderer, scene, camera, bloom: [0.16, 0.35, 0.96], fov: [56, 42] });
+keepNatural(scene);
 const camPos = new THREE.Vector3(0, 12, 16), camTarget = new THREE.Vector3(0, 4.5, 0);
 const clock = new THREE.Timer();
 const tmpV = new THREE.Vector3();

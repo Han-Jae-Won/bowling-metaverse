@@ -3,6 +3,7 @@
  * 오로라 북극 하늘, 출렁이는 극지 바다, 61개 3D 육각 빙하 타일(금감·침몰·재생), 3D 펭귄, 물보라·눈발.
  */
 import * as THREE from 'three';
+import { keepNatural } from './natural.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createSound } from './sound.js';
 import {
@@ -17,12 +18,12 @@ const LOW = isLowQuality(params);
 const rnd = makeRnd(47);
 
 // ======================= 렌더러, 장면 =======================
-const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: 1.15 });
+const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: 0.95 });
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0x0c2136, 0.018);
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.45;
+scene.environmentIntensity = 0.22;
 
 const camera = new THREE.PerspectiveCamera(38, 1, 0.2, 200);
 camera.position.set(0, 17, 17);
@@ -51,8 +52,8 @@ const auroraU = { t: { value: 0 } };
   scene.add(sky);
 }
 
-scene.add(new THREE.HemisphereLight(0xbbe7ff, 0x102840, 1.1));
-const moon = new THREE.DirectionalLight(0xd8f3ff, 2.3);
+scene.add(new THREE.HemisphereLight(0xbbe7ff, 0x102840, 0.66));
+const moon = new THREE.DirectionalLight(0xd8f3ff, 1.84);
 moon.position.set(12, 24, 14);
 moon.castShadow = true;
 moon.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
@@ -355,7 +356,8 @@ function onFx(m) {
 }
 
 // ======================= 후처리 & 카메라 =======================
-const { composer } = createComposer({ renderer, scene, camera, bloom: [0.42, 0.5, 0.86], fov: [56, 38] });
+const { composer } = createComposer({ renderer, scene, camera, bloom: [0.16, 0.35, 0.96], fov: [56, 38] });
+keepNatural(scene);
 const camPos = new THREE.Vector3(0, 17, 17), camTarget = new THREE.Vector3(0, 0, 0);
 
 function updateCamera(dt, t) {

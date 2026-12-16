@@ -1,0 +1,18 @@
+/* 강철 포격전: raccoon.css 위에 덮어쓰는 부분 */
+body.tank { background: #1a120c; }
+body.tank::after { background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 60%, rgba(20,8,0,.5) 100%); }
+.tank .lobby { background: linear-gradient(0deg, rgba(14,8,4,.9) 0%, rgba(14,8,4,.3) 45%, rgba(0,0,0,0) 70%); }
+.tank .lobby .kicker { color: #fb923c; }
+.tank .join .code { color: #fb923c; }
+.tank .start { background: linear-gradient(180deg, #fb923c, #ea580c); }
+.labels .tag .hp { display: inline-flex; gap: 2px; margin-left: 6px; vertical-align: 1px; }
+.labels .tag .hp u { width: 10px; height: 6px; border-radius: 2px; background: #22c55e; text-decoration: none; }
+.labels .tag .hp u.off { background: rgba(255,255,255,.18); }
+.labels .tag .hp.low u:not(.off) { background: #ef4444; }
+.labels .tag.dead { opacity: .55; }
+.labels .pop.kill { font-size: 26px; color: #fdba74; }
+.labels .pop.heal { color: #86efac; }
+.feed { position: fixed; left: 18px; top: 70px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+.feed div { background: rgba(14,10,6,.65); padding: 5px 12px; border-radius: 10px; font-weight: 700; animation: feed 4s forwards; }
+.feed i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin: 0 5px; }
+@keyframes feed { 0% { opacity: 0; transform: translateX(-10px); } 8% { opacity: 1; transform: none; } 85% { opacity: 1; } 100% { opacity: 0; } }

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>강철 포격전</title>
+  <link rel="stylesheet" href="raccoon.css" />
+  <link rel="stylesheet" href="tank.css" />
+</head>
+<body class="tank">
+  <canvas id="cv"></canvas>
+  <div id="labels" class="labels"></div>
+
+  <div id="lobby" class="lobby">
+    <div class="title">
+      <div class="kicker">해 질 녘 사막 기지 탱크전</div>
+      <h1>강철 포격전</h1>
+      <p>휴대폰이 게임패드가 돼요. <b>방향키</b> 쪽으로 탱크가 돌아서 달리고 <b class="a">A</b> 포 발사, <b class="b">B</b> 지뢰.<br />
+        포탄은 벽에 한 번 튕겨요. 체력 3, 지뢰는 2 피해. 2분 30초 동안 가장 많이 격파하면 1등.</p>
+      <ul class="foods"><li>💥 격파 +1</li><li>🔧 수리 키트 체력 +1</li><li>📦 나무 상자는 부서져요</li></ul>
+    </div>
+    <div class="join">
+      <img id="qr" alt="QR" />
+      <div>
+        <div class="muted">휴대폰으로 QR을 찍거나 방 코드 입력</div>
+        <div id="roomCode" class="code">····</div>
+        <a id="ctrlLink" class="link" target="_blank"></a>
+        <div id="lobbyPlayers" class="lp"></div>
+        <button id="startBtn" class="start">▶ 시작</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="hud" class="hud hidden">
+    <div id="timer" class="timer">2:30</div>
+    <ol id="board" class="board"></ol>
+    <div class="roomtag">방 <b id="roomTag"></b></div>
+  </div>
+  <div id="banner" class="banner hidden"></div>
+  <div id="count" class="count hidden"></div>
+  <div id="result" class="result hidden"></div>
+  <div class="corner">
+    <button id="soundBtn" title="소리">🔇</button>
+    <button id="newGame" title="대기실로">↺</button>
+    <a href="/" title="다른 게임">⌂</a>
+  </div>
+  <div id="glError" class="gl-error hidden">이 브라우저에서 3D(WebGL)를 쓸 수 없어요. 크롬이나 사파리 최신 버전으로 열어 주세요.</div>
+
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three.module.js", "three/addons/": "/vendor/jsm/" } }
+  </script>
+  <script src="net.js"></script>
+  <script src="tank-world.js"></script>
+  <script type="module" src="tank.js"></script>
+</body>
+</html>

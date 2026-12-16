@@ -3,6 +3,7 @@
  * 16칸 도시 보드, 중앙 3D 주사위 2개 회전 굴림, Lv.1 집 → Lv.2 빌딩 → Lv.3 황금 랜드마크 3D 건축.
  */
 import * as THREE from 'three';
+import { keepNatural } from './natural.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createSound } from './sound.js';
@@ -17,19 +18,19 @@ const LOW = isLowQuality(params);
 
 const SLOT_COLORS = ['#f97316', '#22d3ee', '#a3e635', '#f472b6'];
 
-const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: 1.1 });
+const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: 0.95 });
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x131d24);
 scene.fog = new THREE.Fog(0x131d24, 28, 75);
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.45;
+scene.environmentIntensity = 0.22;
 
 const camera = new THREE.PerspectiveCamera(38, 1, 0.2, 160);
 camera.position.set(0, 15, 13);
 
-scene.add(new THREE.HemisphereLight(0xeef6ff, 0x2c3b36, 1.0));
-const sun = new THREE.DirectionalLight(0xfff4e0, 2.3);
+scene.add(new THREE.HemisphereLight(0xeef6ff, 0x2c3b36, 0.6));
+const sun = new THREE.DirectionalLight(0xfff4e0, 1.84);
 sun.position.set(10, 20, 12);
 sun.castShadow = true;
 sun.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
@@ -265,7 +266,8 @@ function onFx(m) {
   }
 }
 
-const { composer } = createComposer({ renderer, scene, camera, bloom: [0.38, 0.5, 0.88], fov: [56, 38] });
+const { composer } = createComposer({ renderer, scene, camera, bloom: [0.16, 0.35, 0.96], fov: [56, 38] });
+keepNatural(scene);
 const camPos = new THREE.Vector3(0, 15, 13), camTarget = new THREE.Vector3(0, 0, 0);
 const clock = new THREE.Timer();
 const tmpV = new THREE.Vector3();

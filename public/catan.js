@@ -3,6 +3,7 @@
  * 바다 위 19개 입체 육각 지형(숲·밀밭·점토·광산·황금섬), 숫자 토큰, 3D 마을/도시 건축, 선택 하이라이트.
  */
 import * as THREE from 'three';
+import { keepNatural, surf, waterMaterial } from './natural.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createSound } from './sound.js';
 import {
@@ -14,19 +15,19 @@ const W = window.CatanWorld;
 const params = new URLSearchParams(location.search);
 const LOW = isLowQuality(params);
 
-const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: 1.1 });
+const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: 0.95 });
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0b2540);
-scene.fog = new THREE.Fog(0x0b2540, 26, 75);
+scene.background = new THREE.Color(0x2a3a48);
+scene.fog = new THREE.Fog(0x2a3a48, 26, 75);
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.45;
+scene.environmentIntensity = 0.22;
 
 const camera = new THREE.PerspectiveCamera(38, 1, 0.2, 160);
 camera.position.set(0, 14, 12);
 
-scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x1e3a5f, 1.0));
-const sun = new THREE.DirectionalLight(0xfff1d0, 2.4);
+scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x1e3a5f, 0.6));
+const sun = new THREE.DirectionalLight(0xfff1d0, 1.92);
 sun.position.set(10, 22, 12);
 sun.castShadow = true;
 sun.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
@@ -38,17 +39,22 @@ const canvasTex = makeCanvasTex(renderer, false);
 // 지중해 바다
 const sea = shadowed(new THREE.Mesh(
   new THREE.PlaneGeometry(120, 120),
-  new THREE.MeshStandardMaterial({ color: 0x0e4d7a, roughness: 0.25, metalness: 0.2 }),
+  waterMaterial((w, h, d, o) => canvasTex(w, h, d, { ...o, wrap: true }), { color: 0x1d4a64, repeat: 20 }),
 ), false, true);
 sea.rotation.x = -Math.PI / 2;
 sea.position.y = -0.25;
 scene.add(sea);
 
 // 19개 3D 육각 섬 타일 + 지형 장식
+const hexTexCache = {};
 const hexGeo = new THREE.CylinderGeometry(W.HEX_R * 0.96, W.HEX_R * 0.92, 0.48, 6);
 const numGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.06, 24);
 const tileHolders = W.TILES.map((t) => {
-  const mat = new THREE.MeshStandardMaterial({ color: t.color, roughness: 0.72 });
+  // 지형별 표면 무늬(풀·숲·밭·흙·돌·모래) 위에 원래 색을 곱한다
+  const look = { forest: surf.grass({ base: '#5a7a3a' }), wheat: surf.grass({ base: '#b8a060', dry: 1 }), brick: surf.dirt({ base: '#9a6a4a' }), clay: surf.dirt({ base: '#9a6a4a' }), ore: surf.cobble({ base: '#8a8a88' }), gold: surf.sand({ base: '#c8b070' }), desert: surf.sand(), pasture: surf.grass() }[t.kind] || surf.grass();
+  const tex = hexTexCache[t.kind] || (hexTexCache[t.kind] = canvasTex(256, 256, look, { repeat: [1.5, 1.5], wrap: true }));
+  const tint = new THREE.Color(t.color).lerp(new THREE.Color(0xffffff), 0.45);
+  const mat = new THREE.MeshStandardMaterial({ map: tex, color: tint, roughness: 0.9 });
   const m = shadowed(new THREE.Mesh(hexGeo, mat), true, true);
   m.position.set(t.x, 0, t.z);
   scene.add(m);
@@ -176,7 +182,8 @@ function onFx(m) {
   } else if (m.fx === 'select') sfx('tick', 0);
 }
 
-const { composer } = createComposer({ renderer, scene, camera, bloom: [0.35, 0.5, 0.88], fov: [56, 38] });
+const { composer } = createComposer({ renderer, scene, camera, bloom: [0.16, 0.35, 0.96], fov: [56, 38] });
+keepNatural(scene);
 const camPos = new THREE.Vector3(0, 14, 12), camTarget = new THREE.Vector3(0, 0, 0);
 const clock = new THREE.Timer();
 

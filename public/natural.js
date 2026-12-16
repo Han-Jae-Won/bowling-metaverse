@@ -442,3 +442,19 @@ export function glow(color, intensity = 1.5, base = 0x222222) {
   m.userData.glow = true;
   return m;
 }
+
+/** 게임 중 새로 생기는 물체까지 1초마다 자연 재질로 정리 */
+export function keepNatural(scene, opts) {
+  naturalize(scene, opts);
+  return setInterval(() => naturalize(scene, opts), 1000);
+}
+
+/** 보드게임용: 보드 아래 나무 탁자 + 방 바닥(카메라 밖까지) */
+export function addTableRoom(scene, canvasTex, { size = 30, y = -0.55, wood = [110, 76, 50] } = {}) {
+  const table = new THREE.Mesh(new THREE.BoxGeometry(size, 0.6, size * 0.75), new THREE.MeshStandardMaterial({ map: canvasTex(512, 512, surf.planks({ base: wood, n: 6, varied: 0.12 }), { repeat: [2, 1], wrap: true }), roughness: 0.55 }));
+  table.position.y = y - 0.3; table.receiveShadow = true;
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), new THREE.MeshStandardMaterial({ map: canvasTex(512, 512, surf.planks({ base: [70, 50, 36], n: 10 }), { repeat: [16, 16], wrap: true }), roughness: 0.7 }));
+  floor.rotation.x = -Math.PI / 2; floor.position.y = y - 8; floor.receiveShadow = true;
+  scene.add(table, floor);
+  return table;
+}

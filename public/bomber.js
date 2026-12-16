@@ -3,6 +3,7 @@
  * 13×11 돌바닥 격자 보드, 철기둥, 파괴 가능한 나무 상자, 심지 타는 3D 폭탄, 십자 화염 기둥, 헬멧 캐릭터.
  */
 import * as THREE from 'three';
+import { keepNatural, surf } from './natural.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createSound } from './sound.js';
@@ -15,19 +16,19 @@ const W = window.BomberWorld;
 const params = new URLSearchParams(location.search);
 const LOW = isLowQuality(params);
 
-const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: 1.12 });
+const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: 0.95 });
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x14171f);
-scene.fog = new THREE.Fog(0x14171f, 28, 78);
+scene.background = new THREE.Color(0x1c1a18);
+scene.fog = new THREE.Fog(0x1c1a18, 28, 78);
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.42;
+scene.environmentIntensity = 0.22;
 
 const camera = new THREE.PerspectiveCamera(38, 1, 0.2, 160);
 camera.position.set(0, 17, 13);
 
-scene.add(new THREE.HemisphereLight(0xfef3c7, 0x1e293b, 0.95));
-const sun = new THREE.DirectionalLight(0xffedd5, 2.3);
+scene.add(new THREE.HemisphereLight(0xfef3c7, 0x1e293b, 0.57));
+const sun = new THREE.DirectionalLight(0xffedd5, 1.84);
 sun.position.set(10, 22, 12);
 sun.castShadow = true;
 sun.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
@@ -39,13 +40,8 @@ const canvasTex = makeCanvasTex(renderer, false);
 // 돌바닥 + 고정 벽 기둥
 {
   const floorTex = canvasTex(512, 512, (g, w, h) => {
-    g.fillStyle = '#364152';
-    g.fillRect(0, 0, w, h);
-    g.fillStyle = '#2d3748';
-    g.fillRect(0, 0, w / 2, h / 2);
-    g.fillRect(w / 2, h / 2, w / 2, h / 2);
-    speckle(g, w, h, 3500, ['#475569', '#1e293b'], [1, 2], 0.35);
-  }, { repeat: [W.COLS / 2, W.ROWS / 2] });
+    surf.tiles({ a: '#8a8478', b: '#7a746a', n: 2, grout: '#4a463f', gw: 4, stone: true })(g, w, h);
+  }, { repeat: [W.COLS / 2, W.ROWS / 2], wrap: true });
   const floor = shadowed(new THREE.Mesh(
     new THREE.BoxGeometry(W.COLS * W.CELL, 0.4, W.ROWS * W.CELL),
     new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.8 }),
@@ -54,7 +50,7 @@ const canvasTex = makeCanvasTex(renderer, false);
   scene.add(floor);
 
   const wallGeo = new RoundedBoxGeometry(W.CELL * 0.96, 1.05, W.CELL * 0.96, 2, 0.08);
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.65, metalness: 0.2 });
+  const wallMat = new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, surf.cobble({ base: '#6a655c' })), roughness: 0.9 });
   for (let gy = 0; gy < W.ROWS; gy++) for (let gx = 0; gx < W.COLS; gx++) {
     if (!W.isWall(gx, gy)) continue;
     const p = W.toWorld(gx, gy);
@@ -66,7 +62,7 @@ const canvasTex = makeCanvasTex(renderer, false);
 
 // 파괴 가능한 나무 상자 풀
 const crateGeo = new RoundedBoxGeometry(W.CELL * 0.9, 0.92, W.CELL * 0.9, 2, 0.06);
-const crateMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.78 });
+const crateMat = new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (g, w, h) => { surf.planks({ base: [150, 108, 64], n: 4, varied: 0.15 })(g, w, h); g.strokeStyle = 'rgba(60,38,20,0.85)'; g.lineWidth = 14; g.strokeRect(7, 7, w - 14, h - 14); g.beginPath(); g.moveTo(10, 10); g.lineTo(w - 10, h - 10); g.stroke(); }), roughness: 0.8 });
 const crateMeshes = [];
 for (let i = 0; i < W.COLS * W.ROWS; i++) {
   const gx = i % W.COLS, gy = Math.floor(i / W.COLS);
@@ -217,7 +213,8 @@ function onFx(m) {
   } else if (m.fx === 'spawn') sfx('spawn', m.x);
 }
 
-const { composer } = createComposer({ renderer, scene, camera, bloom: [0.48, 0.5, 0.85], fov: [56, 38] });
+const { composer } = createComposer({ renderer, scene, camera, bloom: [0.16, 0.35, 0.96], fov: [56, 38] });
+keepNatural(scene);
 const camPos = new THREE.Vector3(0, 17, 13), camTarget = new THREE.Vector3(0, 0, 0);
 const clock = new THREE.Timer();
 const tmpV = new THREE.Vector3();

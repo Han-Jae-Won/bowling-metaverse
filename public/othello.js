@@ -3,6 +3,7 @@
  * 초록 펠트 8×8 원목 보드, 3D 파도타기 돌 뒤집기 애니메이션, 유효 착수 칸 하이라이트.
  */
 import * as THREE from 'three';
+import { keepNatural, surf, addTableRoom } from './natural.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createSound } from './sound.js';
@@ -22,19 +23,19 @@ const DISC_COLORS = [
   { col: 0x3b82f6, hex: '#3b82f6' }, // 청 (4인)
 ];
 
-const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: 1.1 });
+const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: 0.95 });
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0f1a16);
-scene.fog = new THREE.Fog(0x0f1a16, 24, 65);
+scene.background = new THREE.Color(0x1c1814);
+scene.fog = new THREE.Fog(0x1c1814, 24, 65);
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.45;
+scene.environmentIntensity = 0.22;
 
 const camera = new THREE.PerspectiveCamera(38, 1, 0.2, 140);
 camera.position.set(0, 13, 8.5);
 
-scene.add(new THREE.HemisphereLight(0xecfdf5, 0x1e2923, 0.95));
-const sun = new THREE.DirectionalLight(0xfff7e6, 2.3);
+scene.add(new THREE.HemisphereLight(0xecfdf5, 0x1e2923, 0.57));
+const sun = new THREE.DirectionalLight(0xfff7e6, 1.84);
 sun.position.set(8, 18, 9);
 sun.castShadow = true;
 sun.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
@@ -49,15 +50,16 @@ const cellPos = (x, y) => ({ x: (x - (W.N - 1) / 2) * W.CELL, z: (y - (W.N - 1) 
 {
   const frame = shadowed(new THREE.Mesh(
     new RoundedBoxGeometry(BOARD_W + 1.1, 0.55, BOARD_W + 1.1, 3, 0.12),
-    new THREE.MeshStandardMaterial({ color: 0x4a2e1b, roughness: 0.5 }),
+    new THREE.MeshStandardMaterial({ map: canvasTex(512, 512, surf.planks({ base: [92, 58, 36], n: 8 })), roughness: 0.4 }),
   ), true, true);
   frame.position.y = -0.28;
   scene.add(frame);
+  addTableRoom(scene, canvasTex, { y: -0.56, wood: [130, 96, 64] });
 
   const feltTex = canvasTex(1024, 1024, (g, w, h) => {
-    g.fillStyle = '#14532d';
+    g.fillStyle = '#2d5a3c';
     g.fillRect(0, 0, w, h);
-    speckle(g, w, h, 9000, ['#166534', '#0f3f22', '#1a753c'], [1, 2], 0.35);
+    speckle(g, w, h, 60000, ['rgba(255,255,255,0.04)', 'rgba(0,0,0,0.08)'], [1, 2]);
     g.strokeStyle = 'rgba(0,0,0,.55)';
     g.lineWidth = 4;
     const step = w / W.N;
@@ -101,7 +103,7 @@ for (let i = 0; i < 64; i++) {
 
 const cursorMesh = new THREE.Mesh(
   new THREE.RingGeometry(0.46, 0.56, 4),
-  new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide }),
+  new THREE.MeshBasicMaterial({ color: 0xf0d9a0, side: THREE.DoubleSide }),
 );
 cursorMesh.rotation.set(-Math.PI / 2, 0, Math.PI / 4);
 cursorMesh.position.y = 0.09;
@@ -170,7 +172,8 @@ function onFx(m) {
   }
 }
 
-const { composer } = createComposer({ renderer, scene, camera, bloom: [0.32, 0.45, 0.9], fov: [54, 38] });
+const { composer } = createComposer({ renderer, scene, camera, bloom: [0.16, 0.35, 0.96], fov: [54, 38] });
+keepNatural(scene);
 const camPos = new THREE.Vector3(0, 13, 8.5), camTarget = new THREE.Vector3(0, 0, 0);
 const clock = new THREE.Timer();
 

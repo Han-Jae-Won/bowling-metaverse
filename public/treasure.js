@@ -3,6 +3,7 @@
  * 횃불이 타오르는 고대 신전 던전, 1장씩 뒤집히는 3D 보물/함정 석판, 빛나는 보석 더미, 탐험가 & 캠프 텐트.
  */
 import * as THREE from 'three';
+import { keepNatural, surf } from './natural.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createSound } from './sound.js';
@@ -16,19 +17,19 @@ const params = new URLSearchParams(location.search);
 const LOW = isLowQuality(params);
 const rnd = makeRnd(53);
 
-const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: 1.15 });
+const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: 0.95 });
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x120d10);
 scene.fog = new THREE.FogExp2(0x120d10, 0.025);
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.3;
+scene.environmentIntensity = 0.22;
 
 const camera = new THREE.PerspectiveCamera(38, 1, 0.2, 160);
 camera.position.set(0, 12, 14);
 
-scene.add(new THREE.HemisphereLight(0xffcf96, 0x26171a, 0.8));
-const dir = new THREE.DirectionalLight(0xffddb5, 1.8);
+scene.add(new THREE.HemisphereLight(0xffcf96, 0x26171a, 0.48));
+const dir = new THREE.DirectionalLight(0xffddb5, 1.44);
 dir.position.set(6, 16, 10);
 dir.castShadow = true;
 dir.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
@@ -54,19 +55,14 @@ const canvasTex = makeCanvasTex(renderer, false);
 // 신전 돌바닥 + 캠프 텐트(왼쪽 x=-8.5)
 {
   const floorTex = canvasTex(512, 512, (g, w, h) => {
-    g.fillStyle = '#2d2320';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = 'rgba(10,6,6,.55)';
-    g.lineWidth = 3;
-    for (let i = 0; i < w; i += 64) { g.strokeRect(i, 0, 64, h); g.strokeRect(0, i, w, 64); }
-    speckle(g, w, h, 5000, ['#3d302a', '#221a18', '#4f3e34'], [1, 3], 0.45);
-  }, { repeat: [8, 8] });
+    surf.tiles({ a: '#6a5a4a', b: '#5e5044', n: 4, grout: '#2a221c', gw: 4, stone: true })(g, w, h);
+  }, { repeat: [10, 10], wrap: true });
   const floor = shadowed(new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.88 })), false, true);
   floor.rotation.x = -Math.PI / 2;
   scene.add(floor);
 
   // 캠프 텐트
-  const tent = shadowed(new THREE.Mesh(new THREE.ConeGeometry(1.7, 2.1, 4), new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.75 })), true, true);
+  const tent = shadowed(new THREE.Mesh(new THREE.ConeGeometry(1.7, 2.1, 4), new THREE.MeshStandardMaterial({ color: 0x9a7a4a, roughness: 0.95 })), true, true);
   tent.rotation.y = Math.PI / 4;
   tent.position.set(-8.6, 1.05, 0);
   scene.add(tent);
@@ -250,7 +246,8 @@ function onFx(m) {
   }
 }
 
-const { composer } = createComposer({ renderer, scene, camera, bloom: [0.45, 0.5, 0.85], fov: [56, 38] });
+const { composer } = createComposer({ renderer, scene, camera, bloom: [0.16, 0.35, 0.96], fov: [56, 38] });
+keepNatural(scene);
 const camPos = new THREE.Vector3(0, 12, 14), camTarget = new THREE.Vector3(0, 0, 0);
 const clock = new THREE.Timer();
 const tmpV = new THREE.Vector3();

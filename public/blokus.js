@@ -3,6 +3,7 @@
  * 12×12 아크릴 격자 보드, 젤리/유리 질감 3D 입체 블록, 실시간 배치 고스트 프리뷰.
  */
 import * as THREE from 'three';
+import { keepNatural, addTableRoom } from './natural.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createSound } from './sound.js';
@@ -22,19 +23,19 @@ const SLOT_COLORS = [
   { col: 0xeab308, hex: '#eab308' },
 ];
 
-const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: 1.1 });
+const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: 0.95 });
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x141320);
-scene.fog = new THREE.Fog(0x141320, 26, 70);
+scene.background = new THREE.Color(0x1c1814);
+scene.fog = new THREE.Fog(0x1c1814, 26, 70);
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.5;
+scene.environmentIntensity = 0.22;
 
 const camera = new THREE.PerspectiveCamera(38, 1, 0.2, 140);
 camera.position.set(0, 14, 9.5);
 
-scene.add(new THREE.HemisphereLight(0xf3e8ff, 0x1e1b2e, 1.0));
-const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+scene.add(new THREE.HemisphereLight(0xf3e8ff, 0x1e1b2e, 0.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.76);
 sun.position.set(8, 20, 10);
 sun.castShadow = true;
 sun.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
@@ -48,12 +49,12 @@ const cellPos = (x, y) => ({ x: (x - (W.N - 1) / 2) * W.CELL, z: (y - (W.N - 1) 
 // 12x12 보드
 {
   const gridTex = canvasTex(1024, 1024, (g, w, h) => {
-    g.fillStyle = '#e2e8f0';
+    g.fillStyle = '#b9b4aa';
     g.fillRect(0, 0, w, h);
     const step = w / W.N;
     for (let y = 0; y < W.N; y++) for (let x = 0; x < W.N; x++) {
-      g.fillStyle = (x + y) % 2 ? '#cbd5e1' : '#f1f5f9';
-      g.fillRect(x * step, y * step, step, step);
+      g.fillStyle = (x + y) % 2 ? '#aaa59b' : '#bdb8ae';
+      g.fillRect(x * step + 3, y * step + 3, step - 6, step - 6);
     }
     // 4 모서리 출발 칸 표시
     W.CORNERS.forEach(([cx, cy], i) => {
@@ -71,10 +72,11 @@ const cellPos = (x, y) => ({ x: (x - (W.N - 1) / 2) * W.CELL, z: (y - (W.N - 1) 
   });
   const base = shadowed(new THREE.Mesh(
     new RoundedBoxGeometry(BOARD_W + 0.8, 0.45, BOARD_W + 0.8, 3, 0.1),
-    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45 }),
+    new THREE.MeshStandardMaterial({ color: 0x4a4e54, roughness: 0.45 }),
   ), true, true);
   base.position.y = -0.24;
   scene.add(base);
+  addTableRoom(scene, canvasTex, { y: -0.47 });
 
   const top = shadowed(new THREE.Mesh(
     new THREE.BoxGeometry(BOARD_W, 0.06, BOARD_W),
@@ -151,7 +153,8 @@ function onFx(m) {
   } else if (m.fx === 'select') sfx('tick', 0);
 }
 
-const { composer } = createComposer({ renderer, scene, camera, bloom: [0.38, 0.5, 0.88], fov: [56, 38] });
+const { composer } = createComposer({ renderer, scene, camera, bloom: [0.16, 0.35, 0.96], fov: [56, 38] });
+keepNatural(scene);
 const camPos = new THREE.Vector3(0, 14, 9.5), camTarget = new THREE.Vector3(0, 0, 0);
 const clock = new THREE.Timer();
 

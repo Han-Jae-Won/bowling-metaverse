@@ -18,7 +18,19 @@
     </div>
   </div>
 
-  <h2>스토리 3D 액션 · 어드벤처 게임 (8종) <small id="roomCount"></small></h2>
+  <h2>스포츠 · 레이싱 · 격투 3D (6종) <small id="roomCount"></small></h2>
+  <div id="sportsGames"></div>
+
+  <h2>리듬 · 요리 · 낚시 · 농장 · 택배 3D (5종)</h2>
+  <div id="simGames"></div>
+
+  <h2>파티 서바이벌 · 장애물 · 영역 배틀 3D (5종)</h2>
+  <div id="arenaGames"></div>
+
+  <h2>타워 디펜스 · 벽돌 깨기 · 핀볼 · 기억력 3D (4종)</h2>
+  <div id="classicGames"></div>
+
+  <h2>스토리 3D 액션 · 어드벤처 게임 (8종)</h2>
   <div id="storyGames"></div>
 
   <h2>보드 · 테이블탑 3D 게임 (10종)</h2>
@@ -33,6 +45,34 @@
   </a>
 
   <script>
+    const SPORTS_GAMES = [
+      { kind: 'racing', icon: '🏎️', title: '네온 서킷 3D 카트 레이싱', desc: '네온 서킷 3바퀴 완주! 부스트 패드·드리프트 부스트(A)·미사일 견제(B).' },
+      { kind: 'soccer', icon: '⚽', title: '3D 풋살 아레나', desc: '블루 vs 레드 3D 물리 축구공 대결! 파워 슛(A)과 질주 대시(B)로 5골 선취.' },
+      { kind: 'hockey', icon: '🏒', title: '3D 네온 에어하키', desc: '저마찰 빙판 초고속 퍽 대결! 벽 반사 슬랩 스매시(A)로 7점 선취.' },
+      { kind: 'golf', icon: '⛳', title: '3D 하늘섬 미니골프', desc: '3홀 입체 코스 정밀 퍼팅! 조준 후 A 퍼팅 샷으로 장애물을 피해 홀인원.' },
+      { kind: 'sumo', icon: '🥊', title: '3D 스모 링 아레나', desc: '좁아지는 도효 위 링아웃 격투! 몸통 박치기(A)와 지진 충격파(B).' },
+      { kind: 'volley', icon: '🏐', title: '3D 비치 발리볼', desc: '해변 3D 포물선 배구! 점프 스파이크(A)·다이빙 리시브(B) 7점 선취.' },
+    ];
+    const SIM_GAMES = [
+      { kind: 'rhythm', icon: '🎵', title: '3D 네온 비트 리듬', desc: '4개 네온 레인 노트 낙하! 타이밍 비트 탭(A) 콤보와 피버 버스트(B).' },
+      { kind: 'cooking', icon: '👨‍🍳', title: '3D 혼돈의 주방 러시', desc: '재료 픽업 → 가스레인지 굽기 → 서빙대 배달! 타임매니지먼트 요리 대전.' },
+      { kind: 'fishing', icon: '🎣', title: '3D 산호섬 대어 낚시', desc: '찌 캐스팅 → 입질 순간 챔질(A)! 황금 떡밥(B)으로 희귀 대어 낚시.' },
+      { kind: 'farm', icon: '🌾', title: '3D 해피 팜 수확 대전', desc: '15개 밭에 씨앗·물주기·황금 작물 수확(A)! 광역 스프링클러(B)로 대량 재배.' },
+      { kind: 'delivery', icon: '📦', title: '3D 스카이 드론 택배', desc: '3D 회전 드론으로 물류창고 화물을 착륙장까지 터보 비행(B) 급송!' },
+    ];
+    const ARENA_GAMES = [
+      { kind: 'dodgeball', icon: '🏐', title: '3D 피구 왕국', desc: '바닥 공 줍기·강속구 투구·날아오는 공 캐치 보너스(A), 무적 구르기(B).' },
+      { kind: 'fall', icon: '🏃', title: '3D 장애물 런 파쿠르', desc: '회전 스피너 바를 점프(A)·다이브(B)로 돌파해 북쪽 결승선 3회 완주!' },
+      { kind: 'tag', icon: '💣', title: '3D 폭탄 돌리기 술래잡기', desc: '9초 카운트다운 폭탄을 접촉해 넘기세요! 태클 대시(A)와 생존 점수.' },
+      { kind: 'paint', icon: '🎨', title: '3D 스플래시 컬러 배틀', desc: '100칸 3D 타일을 내 색깔로 칠하세요! 페인트 분사(A)·대형 물감 폭탄(B).' },
+      { kind: 'king', icon: '👑', title: '3D 왕좌의 언덕 쟁탈전', desc: '이동하는 황금 왕관 존 점령전! 밀치기(A)와 광역 넉백 충격파(B).' },
+    ];
+    const CLASSIC_GAMES = [
+      { kind: 'defense', icon: '🏰', title: '3D 크리스탈 타워 디펜스', desc: '몰려오는 적 웨이브로부터 중앙 크리스탈 방어! 자동 포탑 설치(A)·직접 사격(B).' },
+      { kind: 'breakout', icon: '🧱', title: '3D 네온 브릭 브레이커', desc: '36개 3D 네온 벽돌 격파! 파워 스매시(A)와 패들 확장(B).' },
+      { kind: 'pinball', icon: '🎰', title: '3D 코스믹 핀볼 배틀', desc: '5개 네온 범퍼 콤보와 플리퍼 샷(A)! 최대 4구 멀티볼(B)로 대량 득점.' },
+      { kind: 'memory', icon: '🧠', title: '3D 바닥 기억 서바이벌', desc: '4×4 초록 안전 타일을 외워 이동하세요! 오답 타일은 낭떠러지로 추락!' },
+    ];
     const STORY_GAMES = [
       { kind: 'knight', icon: '⚔️', title: '왕국의 마지막 기사', desc: '3장 3D 판타지 액션 RPG — 성문 고블린 방어 → 암흑 기사단 돌파 → 흑룡 말가로스 토벌.' },
       { kind: 'space', icon: '🚀', title: '은하계 최후의 함대', desc: '3장 3D 우주 슈팅 — 소행성 정찰 드론 → 외계 레이저 함대 → 오메가 모선 코어 격파.' },
@@ -74,6 +114,10 @@
         </div>
       `).join('');
     }
+    renderCards('sportsGames', SPORTS_GAMES);
+    renderCards('simGames', SIM_GAMES);
+    renderCards('arenaGames', ARENA_GAMES);
+    renderCards('classicGames', CLASSIC_GAMES);
     renderCards('storyGames', STORY_GAMES);
     renderCards('boardGames', BOARD_GAMES);
     renderCards('actionGames', ACTION_GAMES);
@@ -88,7 +132,7 @@
     setChoice(localStorage.getItem('bowl.inputChoice') === 'keyboard' ? 'keyboard' : 'phone');
 
     // 게임별 실시간 방 목록 갱신
-    const ALL_KINDS = [...STORY_GAMES, ...BOARD_GAMES, ...ACTION_GAMES].map((g) => g.kind);
+    const ALL_KINDS = [...SPORTS_GAMES, ...SIM_GAMES, ...ARENA_GAMES, ...CLASSIC_GAMES, ...STORY_GAMES, ...BOARD_GAMES, ...ACTION_GAMES].map((g) => g.kind);
     function loadRooms() {
       fetch('/api/rooms')
         .then((r) => r.json())

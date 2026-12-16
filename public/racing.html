@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>네온 서킷 3D 카트 레이싱</title>
+  <link rel="stylesheet" href="raccoon.css" />
+  <link rel="stylesheet" href="genre.css" />
+</head>
+<body class="genre racing">
+  <canvas id="cv"></canvas>
+  <div id="labels" class="labels"></div>
+  <div id="lobby" class="lobby">
+    <div class="title">
+      <div class="kicker">3D 아케이드 카트 레이싱</div>
+      <h1>네온 서킷 3D 카트 레이싱</h1>
+      <p>네온 서킷 3바퀴를 가장 먼저 완주하세요! 부스트 패드를 밟아 속도를 올리세요.<br />
+        <b class="a">A</b> 드리프트 부스트 · <b class="b">B</b> 미사일 발사. 혼자 시작하면 NPC가 자동 합류해요!</p>
+      <ul class="foods"><li>🏎️ 3바퀴 서킷 완주</li><li>⚡ 네온 부스트 패드</li><li>🚀 라이벌 견제 미사일</li></ul>
+    </div>
+    <div class="join">
+      <img id="qr" alt="QR" />
+      <div>
+        <div class="muted">휴대폰으로 QR을 찍거나 방 코드 입력</div>
+        <div id="roomCode" class="code">····</div>
+        <a id="ctrlLink" class="link" target="_blank"></a>
+        <div id="lobbyPlayers" class="lp"></div>
+        <button id="startBtn" class="start">▶ 시작</button>
+      </div>
+    </div>
+  </div>
+  <div id="hud" class="hud hidden"><div id="timer" class="timer">2:00</div><ol id="board" class="board"></ol><div class="roomtag">방 <b id="roomTag"></b></div></div>
+  <div id="banner" class="banner hidden"></div>
+  <div id="count" class="count hidden"></div>
+  <div id="result" class="result hidden"></div>
+  <div class="corner"><button id="soundBtn" title="소리">🔇</button><button id="newGame" title="대기실로">↺</button><a id="exitGame" href="/" title="게임 나가기">⌂</a></div>
+  <div id="glError" class="gl-error hidden">이 브라우저에서 3D(WebGL)를 쓸 수 없어요.</div>
+  <script type="importmap">{ "imports": { "three": "/vendor/three.module.js", "three/addons/": "/vendor/jsm/" } }</script>
+  <script src="net.js"></script>
+  <script type="module">import { bootGenre } from './genre-themes.js'; bootGenre('racing');</script>
+</body>
+</html>

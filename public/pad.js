@@ -365,7 +365,11 @@
     const isByMe = m.by === myId && !isMe;
     if (!isMe && !isByMe) return;
     if (isMe) {
-      if (m.fx === 'eat' || m.fx === 'collect') buzz((m.pts >= 3 || m.grow >= 3) ? [30, 20, 60] : 25);
+      if (m.fx === 'eat' || m.fx === 'collect' || m.fx === 'harvest' || m.fx === 'serve' || m.fx === 'deliver' || m.fx === 'catch') buzz((m.pts >= 3 || m.grow >= 3) ? [30, 20, 60] : 25);
+      else if (m.fx === 'perfect' || m.fx === 'lap' || m.fx === 'bite') buzz([35, 25, 65]);
+      else if (m.fx === 'good' || m.fx === 'kick' || m.fx === 'putt' || m.fx === 'flip' || m.fx === 'clash' || m.fx === 'spray' || m.fx === 'build') buzz(22);
+      else if (m.fx === 'boost' || m.fx === 'multiball') buzz([25, 20, 45]);
+      else if (m.fx === 'bombPass') buzz([80, 40, 80]);
       else if (m.fx === 'caught') buzz([250, 80, 250]);
       else if (m.fx === 'bark') buzz([60, 40, 60, 40, 60]);
       else if (m.fx === 'spill') buzz(80);

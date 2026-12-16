@@ -20,6 +20,7 @@ const { PirateGame } = require('./pirate');
 const { EscapeGame } = require('./escape');
 const { WizardGame } = require('./wizard');
 const { CyberGame } = require('./cyber');
+const { GENRE_GAMES } = require('./genres');
 
 // 게임패드형 게임 목록. 새 게임은 PartyGame(./base)을 상속해 여기에 추가한다.
 const PARTY = {
@@ -44,6 +45,7 @@ const PARTY = {
   escape: EscapeGame,
   wizard: WizardGame,
   cyber: CyberGame,
+  ...GENRE_GAMES,
 };
 
 module.exports = { PARTY };

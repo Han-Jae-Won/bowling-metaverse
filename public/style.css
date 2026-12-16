@@ -51,6 +51,26 @@ body {
 .card.feature.escape { background: linear-gradient(135deg, rgba(138,44,16,.94), rgba(42,18,16,.95)); }
 .card.feature.wizard { background: linear-gradient(135deg, rgba(76,34,126,.94), rgba(26,20,62,.95)); }
 .card.feature.cyber { background: linear-gradient(135deg, rgba(14,76,92,.94), rgba(88,20,76,.94)); }
+.card.feature.racing { background: linear-gradient(135deg, rgba(14,74,116,.94), rgba(108,24,68,.94)); }
+.card.feature.soccer { background: linear-gradient(135deg, rgba(22,101,52,.94), rgba(15,44,68,.94)); }
+.card.feature.hockey { background: linear-gradient(135deg, rgba(12,92,138,.94), rgba(26,38,72,.95)); }
+.card.feature.golf { background: linear-gradient(135deg, rgba(21,110,61,.94), rgba(30,64,108,.94)); }
+.card.feature.sumo { background: linear-gradient(135deg, rgba(124,45,18,.94), rgba(66,32,20,.95)); }
+.card.feature.volley { background: linear-gradient(135deg, rgba(14,116,144,.94), rgba(133,77,14,.94)); }
+.card.feature.rhythm { background: linear-gradient(135deg, rgba(112,26,117,.94), rgba(30,27,75,.95)); }
+.card.feature.cooking { background: linear-gradient(135deg, rgba(154,52,18,.94), rgba(68,46,24,.94)); }
+.card.feature.fishing { background: linear-gradient(135deg, rgba(3,105,161,.94), rgba(15,76,92,.94)); }
+.card.feature.farm { background: linear-gradient(135deg, rgba(77,124,15,.94), rgba(113,63,18,.94)); }
+.card.feature.delivery { background: linear-gradient(135deg, rgba(15,82,112,.94), rgba(51,65,85,.94)); }
+.card.feature.dodgeball { background: linear-gradient(135deg, rgba(159,18,57,.94), rgba(92,38,20,.94)); }
+.card.feature.fall { background: linear-gradient(135deg, rgba(134,25,143,.94), rgba(49,46,129,.94)); }
+.card.feature.tag { background: linear-gradient(135deg, rgba(153,27,27,.94), rgba(39,39,42,.95)); }
+.card.feature.paint { background: linear-gradient(135deg, rgba(107,33,168,.94), rgba(14,116,144,.94)); }
+.card.feature.king { background: linear-gradient(135deg, rgba(146,64,14,.94), rgba(41,37,36,.95)); }
+.card.feature.defense { background: linear-gradient(135deg, rgba(14,68,120,.94), rgba(30,41,59,.95)); }
+.card.feature.breakout { background: linear-gradient(135deg, rgba(21,94,117,.94), rgba(67,20,108,.94)); }
+.card.feature.pinball { background: linear-gradient(135deg, rgba(134,25,143,.94), rgba(30,27,75,.95)); }
+.card.feature.memory { background: linear-gradient(135deg, rgba(21,128,61,.94), rgba(15,23,42,.95)); }
 .card .new { font-size: .5em; vertical-align: middle; background: #f59e0b; color: #1a1206; padding: 2px 8px; border-radius: 999px; margin-left: 6px; font-weight: 800; }
 .card .new-room { float: right; font-size: .62em; padding: 5px 11px; border-radius: 999px; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.22); color: #fde68a; }
 

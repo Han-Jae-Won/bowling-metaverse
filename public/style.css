@@ -108,3 +108,27 @@ input:not([type]), input[type=text] {
   .roombox img { width: 140px; height: 140px; }
   .pinmap { transform: scale(.7); transform-origin: top right; right: 8px; top: 8px; }
 }
+
+/* 파티 게임 공용 컨트롤러 */
+.play .prompt { background: #1f2937; border-radius: 12px; padding: 14px; font-size: 1.25em; font-weight: 700; text-align: center; min-height: 64px; }
+.play .prompt.hot { background: #14532d; border: 2px solid #4ade80; animation: pulse 0.9s infinite alternate; }
+@keyframes pulse { from { transform: scale(1); } to { transform: scale(1.02); } }
+.play .howto { font-size: .85em; margin: -4px 2px 0; }
+.play .pad { height: 34vh; min-height: 180px; }
+.play .row { display: flex; gap: 10px; }
+.play .row .result { flex: 1; min-height: 0; display: flex; align-items: center; }
+.play select { font: inherit; padding: 6px; border-radius: 8px; background: #1f2937; color: #fff; border: 1px solid #4b5563; margin-top: 4px; width: 100%; }
+.play .batting-only { display: none; }
+.play[data-kind=batting] .batting-only { display: block; }
+.play .batting-only small { display: block; }
+
+/* 파티 게임 화면 */
+.party .gamename { font-size: 1.4em; font-weight: 800; margin-bottom: 6px; }
+.party .score.rank { min-width: 0; }
+.party .score.rank td { padding: 4px 6px; }
+.party .score.rank td.det { text-align: left; color: #cbd5e1; font-size: .9em; }
+.party .score.rank td.det span { display: inline-block; min-width: 2em; margin-right: 2px; padding: 0 3px; border-radius: 4px; background: #1f2937; text-align: center; }
+.party .score.rank td.det span.HR { background: #b45309; color: #fff; font-weight: 700; }
+.party .score.rank td.det span.K, .party .score.rank td.det span.S { color: #6b7280; }
+.party aside > a.small { display: block; margin-top: 10px; color: #93c5fd; }
+.party .banner { font-size: 2em; }

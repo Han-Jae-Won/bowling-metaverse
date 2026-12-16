@@ -1,0 +1,16 @@
+# Render 블루프린트: Render 대시보드에서 New → Blueprint → 이 저장소를 고르면 그대로 만들어진다.
+services:
+  - type: web
+    name: bowling-metaverse
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: HTTPS_PORT
+        value: "0"        # Render가 앞단에서 https를 해 주므로 자체 인증서 서버는 끈다
+      - key: NODE_VERSION
+        value: "22"

@@ -160,3 +160,24 @@ test('차례, 호스트 뷰어 결과로 점수, 결과가 안 오면 무효', a
   assert.equal(g3.game.players[0].total, 0);
   for (const c of [host, v2, a, b]) c.ws.close();
 });
+
+test('스윙 기록: 컨트롤러가 올리고 게임 화면이 받는다', async (t) => {
+  const srv = await start({ port: 0, httpsPort: 0, quiet: true });
+  t.after(() => srv.close());
+  const v = client(srv.httpPort);
+  await v.open();
+  v.send({ type: 'hello', role: 'viewer', room: 'LG23' });
+  await v.next((m) => m.type === 'welcome');
+  const base = `http://127.0.0.1:${srv.httpPort}`;
+  assert.equal((await fetch(`${base}/api/swing-log?room=ZZZZ`, { method: 'POST', body: '{}' })).status, 404);
+  assert.equal((await fetch(`${base}/api/swing-log?room=LG23`, { method: 'POST', body: 'nope' })).status, 400);
+  const big = JSON.stringify({ motion: 'x'.repeat(300 * 1024) });
+  assert.equal((await fetch(`${base}/api/swing-log?room=LG23`, { method: 'POST', body: big }).catch(() => ({ status: 400 }))).status >= 400, true);
+  const r = await fetch(`${base}/api/swing-log?room=lg23`, { method: 'POST', body: JSON.stringify({ name: '재원', motion: [[1, [1, 2, 3], null, null]] }) });
+  assert.equal(r.status, 204);
+  assert.equal((await v.next((m) => m.type === 'swingLogs')).count, 1);
+  const got = await (await fetch(`${base}/api/swing-logs?room=LG23`)).json();
+  assert.equal(got.logs.length, 1);
+  assert.equal(got.logs[0].name, '재원');
+  v.ws.close();
+});

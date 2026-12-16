@@ -70,8 +70,44 @@ function controllerUrl(req, room) {
   return `${proto}://${host}${q}`;
 }
 
-async function handleHttp(req, res) {
+const MAX_SWING_LOG = 256 * 1024;
+
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) { reject(new Error('too-big')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+async function handleHttp(req, res, rooms) {
   const url = new URL(req.url, 'http://x');
+
+  // 실기기 감도 조정용 스윙 기록: 컨트롤러가 올리고, 게임 화면에서 한 파일로 받는다(방이 있는 동안만 메모리에 보관)
+  if (url.pathname === '/api/swing-log' || url.pathname === '/api/swing-logs') {
+    const room = rooms.rooms.get((url.searchParams.get('room') || '').toUpperCase());
+    if (!room) { res.writeHead(404); return res.end('no room'); }
+    if (req.method === 'POST' && url.pathname === '/api/swing-log') {
+      let log;
+      try { log = JSON.parse(await readBody(req, MAX_SWING_LOG)); } catch { res.writeHead(400); return res.end('bad log'); }
+      room.addSwingLog(log);
+      res.writeHead(204); return res.end();
+    }
+    if (req.method === 'GET' && url.pathname === '/api/swing-logs') {
+      res.writeHead(200, {
+        'Content-Type': MIME['.json'], 'Cache-Control': 'no-store',
+        'Content-Disposition': `attachment; filename="swing-logs-${room.code}.json"`,
+      });
+      return res.end(JSON.stringify({ room: room.code, at: new Date().toISOString(), logs: room.swingLogs }));
+    }
+    res.writeHead(405); return res.end();
+  }
 
   if (url.pathname === '/qr.svg') {
     const room = (url.searchParams.get('room') || '').toUpperCase();
@@ -113,13 +149,13 @@ async function handleHttp(req, res) {
   });
 }
 
-function onRequest(req, res) {
-  handleHttp(req, res).catch((e) => {
+const makeHandler = (rooms) => (req, res) => {
+  handleHttp(req, res, rooms).catch((e) => {
     console.error(e);
     if (!res.headersSent) res.writeHead(500);
     res.end();
   });
-}
+};
 
 async function loadCert() {
   const keyFile = path.join(CERT_DIR, 'key.pem');
@@ -148,6 +184,7 @@ async function start({ port = PORT, httpsPort = HTTPS_PORT, quiet = false, resul
   const rooms = new RoomManager({ resultTimeout });
   const servers = [];
 
+  const onRequest = makeHandler(rooms);
   const httpServer = http.createServer(onRequest);
   attachWs(httpServer, rooms);
   await new Promise((r) => httpServer.listen(port, r));

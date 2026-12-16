@@ -9,40 +9,46 @@ import {
   createRenderer, createComposer, makeCanvasTex, createViewerSession,
 } from './viewer-common.js';
 import { buildSkyDome, buildScenery, buildCharacter, attachCosmetics } from './genre-art.js';
+import { lightPreset, applyNaturalLight, addFloodlights, naturalize, surf } from './natural.js';
 
 const LANE_COLORS = [0xef4444, 0x38bdf8, 0xfacc15, 0x4ade80];
 
-export function createGenreViewer(theme) {
+export function createGenreViewer(theme0) {
+  let theme = theme0;
   const params = new URLSearchParams(location.search);
   const LOW = isLowQuality(params);
 
-  const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: theme.exposure || 0.98 });
+  // 자연광 프리셋(낮·해질녘·밤·실내): 하늘·안개·해·반구광·노출을 한 번에 맞춘다
+  const LIGHT = lightPreset(theme);
+  if (theme.light) {
+    theme = { ...theme, skyGrad: LIGHT.sky, sky: LIGHT.fog };
+    if (theme.light === 'day') Object.assign(theme, { sun: true, clouds: true, moon: false, stars: false });
+    else if (theme.light === 'dusk') Object.assign(theme, { sun: true, clouds: true, moon: false, stars: false });
+    else if (theme.light === 'night') Object.assign(theme, { sun: false, clouds: false, moon: true, stars: true });
+    else Object.assign(theme, { sun: false, clouds: false, moon: false, stars: false });
+  }
+  const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: LIGHT.exposure });
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(theme.sky || 0x0b1220);
-  scene.fog = new THREE.FogExp2(theme.fog || theme.sky || 0x0b1220, theme.fogDensity || 0.013);
+  scene.background = new THREE.Color(LIGHT.fog);
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.14;
 
   const camera = new THREE.PerspectiveCamera(42, 1, 0.2, 220);
   const baseCam = theme.camPos || [0, 17, 18];
   camera.position.set(baseCam[0], baseCam[1], baseCam[2]);
 
-  scene.add(new THREE.HemisphereLight(theme.hemiSky || 0xcbd5e1, theme.hemiGround || 0x262d38, 0.78));
-  const dir = new THREE.DirectionalLight(theme.sunColor || 0xfff3e0, 1.35);
-  dir.position.set(12, 24, 14);
-  dir.castShadow = true;
-  dir.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
-  Object.assign(dir.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 4, far: 65 });
-  scene.add(dir);
+  applyNaturalLight(scene, renderer, LIGHT, { low: LOW, extent: 24 });
+  if (theme.sub === 'soccer') addFloodlights(scene, { half: [11, 7], height: 8.5, poles: false });
 
-  const accentLight = new THREE.PointLight(theme.accent || 0x38bdf8, 0.65, 28);
+  // 강조색 조명은 아주 약하게(무대 효과용)
+  const accentLight = new THREE.PointLight(theme.accent || 0x38bdf8, 0.25, 28);
   accentLight.position.set(0, 7.5, 0);
   scene.add(accentLight);
 
   const canvasTex = makeCanvasTex(renderer, true);
   const skyUpdate = buildSkyDome(scene, theme);
   const sceneryUpdate = buildScenery(scene, theme, canvasTex);
+  naturalize(scene);
 
   // 상단 장르 상태 배지
   const pillEl = document.createElement('div');
@@ -55,7 +61,7 @@ export function createGenreViewer(theme) {
     const geo = new THREE.BoxGeometry(1.9, 0.16, 1.9);
     for (let gz = 0; gz < 10; gz++) {
       for (let gx = 0; gx < 10; gx++) {
-        const m = shadowed(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 })), false, true);
+        const m = shadowed(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x7b766e, roughness: 0.8 })), false, true);
         m.position.set(-9 + gx * 2, 0.08, -9 + gz * 2);
         scene.add(m);
         paintMeshes.push(m);
@@ -67,9 +73,10 @@ export function createGenreViewer(theme) {
   const memMeshes = [];
   if (theme.mode === 'memory') {
     const geo = new THREE.BoxGeometry(3.3, 0.4, 3.3);
+    const slab = makeCanvasTex(renderer)(256, 256, surf.concrete({ base: '#b8b2a6', seams: 0 }));
     for (let gz = 0; gz < 4; gz++) {
       for (let gx = 0; gx < 4; gx++) {
-        const m = shadowed(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.38, metalness: 0.15 })), true, true);
+        const m = shadowed(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: slab, color: 0x7b766e, roughness: 0.85, metalness: 0.0 })), true, true);
         m.position.set(-5.4 + gx * 3.6, 0, -5.4 + gz * 3.6);
         scene.add(m);
         memMeshes.push(m);
@@ -87,13 +94,13 @@ export function createGenreViewer(theme) {
   if (theme.mode === 'sumo') {
     sumoRing = shadowed(new THREE.Mesh(
       new THREE.CylinderGeometry(8.4, 8.8, 0.65, 42),
-      new THREE.MeshStandardMaterial({ color: 0xd9b382, roughness: 0.8 }),
+      new THREE.MeshStandardMaterial({ map: makeCanvasTex(renderer, true)(512, 512, surf.dirt({ base: '#b59a72' }), { repeat: [3, 3] }), roughness: 0.95 }),
     ), false, true);
     sumoRing.position.y = -0.25;
     scene.add(sumoRing);
     const rope = new THREE.Mesh(
       new THREE.TorusGeometry(8.15, 0.25, 10, 48),
-      new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.6 }),
+      new THREE.MeshStandardMaterial({ color: 0xbfa877, roughness: 0.9 }),
     );
     rope.rotation.x = Math.PI / 2; rope.position.y = 0.2;
     sumoRing.add(rope);
@@ -234,6 +241,7 @@ export function createGenreViewer(theme) {
       if (!rec) {
         const root = buildCharacter(hex, theme.mode, theme.sub);
         if (p.cosmetics) attachCosmetics(root, p.cosmetics, theme.mode === 'sumo' ? 1.82 : 1.72);
+        naturalize(root);
         scene.add(root);
         const label = document.createElement('div');
         label.className = 'tag';
@@ -300,7 +308,7 @@ export function createGenreViewer(theme) {
     if (g.grid && paintMeshes.length === 100) {
       for (let i = 0; i < 100; i++) {
         const owner = g.grid[i];
-        paintMeshes[i].material.color.setHex(owner >= 0 ? parseInt(COLORS[owner % COLORS.length].slice(1), 16) : 0x334155);
+        paintMeshes[i].material.color.setHex(owner >= 0 ? parseInt(COLORS[owner % COLORS.length].slice(1), 16) : 0x7b766e);
       }
     }
     if (theme.mode === 'memory' && memMeshes.length === 16) {
@@ -309,7 +317,7 @@ export function createGenreViewer(theme) {
         const safe = g.memSafe ? g.memSafe[i] : null;
         if (g.memPhase === 'drop' && safe === false) { m.position.y = -4.2; m.material.color.setHex(0xef4444); }
         else if (safe === true) { m.position.y = 0; m.material.color.setHex(0x22c55e); }
-        else { m.position.y = 0; m.material.color.setHex(0x334155); }
+        else { m.position.y = 0; m.material.color.setHex(0x7b766e); }
       }
     }
 
@@ -326,7 +334,7 @@ export function createGenreViewer(theme) {
       base.position.y = 0.52;
       const top = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.14, 2.45), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.45 }));
       top.position.y = 1.1;
-      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.58, 0.45, 14), new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.3, roughness: 0.5 }));
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.58, 0.45, 14), new THREE.MeshStandardMaterial({ color: 0x8d9094, metalness: 0.85, roughness: 0.3 }));
       pot.position.y = 1.38;
       grp.add(base, top, pot);
       grp.userData = { base, pot };
@@ -341,7 +349,7 @@ export function createGenreViewer(theme) {
 
     syncPool(pools.plots, g.plots, () => {
       const grp = new THREE.Group();
-      const soil = shadowed(new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.22, 2.4), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.92 })), false, true);
+      const soil = shadowed(new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.22, 2.4), new THREE.MeshStandardMaterial({ color: 0x5a4330, roughness: 0.95 })), false, true);
       soil.position.y = 0.11;
       const crop = shadowed(new THREE.Mesh(new THREE.ConeGeometry(0.62, 1.3, 7), new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.78 })));
       crop.position.y = 0.75; crop.visible = false;
@@ -351,7 +359,7 @@ export function createGenreViewer(theme) {
     }, (m, p) => {
       m.position.set(p.x, 0, p.z);
       const { soil, crop } = m.userData;
-      soil.material.color.setHex(p.stage >= 2 ? 0x451a03 : 0x78350f);
+      soil.material.color.setHex(p.stage >= 2 ? 0x3e2c1f : 0x5a4330);
       crop.visible = p.stage > 0;
       crop.scale.setScalar(0.35 + p.stage * 0.3);
       crop.material.color.setHex(p.stage === 3 ? (p.golden ? 0xeab308 : 0x22c55e) : 0x65a30d);
@@ -376,8 +384,8 @@ export function createGenreViewer(theme) {
 
     syncPool(pools.spinners, g.spinners, (s) => {
       const grp = new THREE.Group();
-      const bar = shadowed(new THREE.Mesh(new THREE.BoxGeometry(s.len * 2, 0.58, 0.58), new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.5 })));
-      const hub = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.85, 1.3, 14), new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.45 })));
+      const bar = shadowed(new THREE.Mesh(new THREE.BoxGeometry(s.len * 2, 0.58, 0.58), new THREE.MeshStandardMaterial({ color: 0xa8453a, roughness: 0.55 })));
+      const hub = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.85, 1.3, 14), new THREE.MeshStandardMaterial({ color: 0x8d9094, metalness: 0.8, roughness: 0.35 })));
       grp.add(bar, hub);
       return grp;
     }, (m, s) => { m.position.set(s.x, 0.65, s.z); m.rotation.y = -s.angle; });
@@ -389,11 +397,11 @@ export function createGenreViewer(theme) {
 
     syncPool(pools.bumpers, g.bumpers, (bm) => shadowed(new THREE.Mesh(
       new THREE.CylinderGeometry(bm.r, bm.r, 0.95, 22),
-      new THREE.MeshStandardMaterial({ color: 0xc026d3, emissive: 0x701a75, emissiveIntensity: 0.2, roughness: 0.42 }),
+      new THREE.MeshStandardMaterial({ color: 0x9b3b33, emissive: 0xff8a4a, emissiveIntensity: 0.0, roughness: 0.35, metalness: 0.2 }),
     )), (m, bm) => {
       m.position.set(bm.x, 0.48, bm.z);
       m.scale.setScalar(bm.lit ? 1.15 : 1.0);
-      m.material.emissiveIntensity = bm.lit ? 0.75 : 0.18;
+      m.material.emissiveIntensity = bm.lit ? 0.6 : 0.0;
     });
 
     syncPool(pools.targets, g.targets, () => new THREE.Mesh(
@@ -408,7 +416,7 @@ export function createGenreViewer(theme) {
 
     syncPool(pools.turrets, g.turrets, () => {
       const grp = new THREE.Group();
-      const base = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.72, 1.0, 8), new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.3, roughness: 0.5 })));
+      const base = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.72, 1.0, 8), new THREE.MeshStandardMaterial({ color: 0x857e72, metalness: 0.0, roughness: 0.9 })));
       base.position.y = 0.5;
       const head = shadowed(new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), new THREE.MeshStandardMaterial({ color: 0x0284c7, emissive: 0x0369a1, emissiveIntensity: 0.2, roughness: 0.45 })));
       head.position.y = 1.15;
@@ -440,8 +448,8 @@ export function createGenreViewer(theme) {
     )), (m, o) => m.position.set(o.x, 0.52, o.z));
 
     syncPool(pools.pads, g.pads, () => new THREE.Mesh(
-      new THREE.BoxGeometry(2.1, 0.1, 1.5),
-      new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x0891b2, emissiveIntensity: 0.25, roughness: 0.45 }),
+      new THREE.BoxGeometry(2.1, 0.05, 1.5),
+      boostMat(),
     ), (m, p) => m.position.set(p.x, 0.06, p.z));
 
     syncPool(pools.bouncePads, g.bouncePads, () => new THREE.Mesh(
@@ -548,16 +556,33 @@ export function createGenreViewer(theme) {
     }
   }
 
-  const { composer } = createComposer({ renderer, scene, camera, bloom: [0.18, 0.35, 0.96], fov: [56, 42] });
+  const { composer } = createComposer({ renderer, scene, camera, bloom: LIGHT.bloom, fov: [56, 42] });
   const camPos = new THREE.Vector3(baseCam[0], baseCam[1], baseCam[2]);
   const camTarget = new THREE.Vector3(0, 0, theme.camLookZ ?? 0);
   const clock = new THREE.Timer();
   const tmpV = new THREE.Vector3();
 
+  // 가속 발판: 노란 화살표가 칠해진 철판
+  let boostMatCache = null;
+  function boostMat() {
+    if (boostMatCache) return boostMatCache;
+    const tex = makeCanvasTex(renderer)(128, 128, (g, w, h) => {
+      g.fillStyle = '#4a4c50'; g.fillRect(0, 0, w, h);
+      g.fillStyle = 'rgba(0,0,0,0.25)'; for (let i = 0; i < 400; i++) g.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+      g.fillStyle = '#d6a92e';
+      for (const y of [18, 58]) { g.beginPath(); g.moveTo(20, y + 40); g.lineTo(64, y); g.lineTo(108, y + 40); g.lineTo(92, y + 40); g.lineTo(64, y + 16); g.lineTo(36, y + 40); g.fill(); }
+    });
+    boostMatCache = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5, metalness: 0.6 });
+    return boostMatCache;
+  }
+
+  let natT = 0;
   function loop() {
     clock.update();
     const dt = Math.min(0.05, clock.getDelta());
     const t = clock.getElapsed();
+    // 게임 중 새로 생긴 물체도 같은 자연 재질로(이미 다듬은 재질은 건너뜀)
+    if (t - natT > 1) { natT = t; naturalize(scene); }
     const kPos = 1 - Math.exp(-dt * 24);
     const kAng = 1 - Math.exp(-dt * 20);
 
@@ -618,7 +643,7 @@ export function createGenreViewer(theme) {
       if (ud.limbs) {
         const swing = move > 0.03 ? Math.sin(t * 14 + rec.x) * 0.55 : 0;
         ud.limbs.armL.rotation.x = swing;
-        ud.limbs.armR.rotation.x = -swing;
+        ud.limbs.armR.rotation.x = ud.limbs.holdR ? -0.6 + swing * 0.2 : -swing;
         ud.limbs.legL.rotation.x = -swing;
         ud.limbs.legR.rotation.x = swing;
       }
@@ -658,7 +683,7 @@ export function createGenreViewer(theme) {
       pk.position.y = 0.95 + Math.sin(t * 4) * 0.2;
     }
     for (const e of pools.enemies.values()) e.rotation.y = t * 2.2;
-    if (game && game.fever) accentLight.intensity = 2.4 + Math.sin(t * 10) * 1.2;
+    if (game && game.fever) accentLight.intensity = 1.2 + Math.sin(t * 10) * 0.6;
 
     // 잡힌 물고기 점프 포물선
     for (let i = fishLeaps.length - 1; i >= 0; i--) {

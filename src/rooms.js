@@ -7,7 +7,7 @@
  *   { type:'aim', aim }                      컨트롤러, 잡기 전 조준(-1~1)
  *   { type:'state', state:'idle'|'gripping'} 컨트롤러 상태
  *   { type:'throw', data:{ speed, angle, spin, aim, ... } }   자기 차례일 때만
- *   { type:'result', throwId, standing:[10 bool] }  호스트 뷰어, 물리 결과(투구 뒤 서 있는 핀)
+ *   { type:'result', throwId, standing:[10 bool] }  뷰어, 물리 결과(투구 뒤 서 있는 핀). 먼저 온 것 하나만 씀
  *   { type:'newGame' }                       뷰어, 점수 초기화
  *   { type:'ping' }
  * 서버 → 클라이언트
@@ -16,7 +16,7 @@
  *   { type:'aim'|'state', player, ... }      뷰어에게만
  *   { type:'throw', id, player, name, n, at, data, frame, ball, rack }  방 전체
  *   { type:'game', game:{ phase, current, rack, pending, last, players:[{name,frames,total}] }, host }
- *        host = 물리 결과를 보낼 뷰어 id(가장 먼저 들어온 뷰어)
+ *        host = 대표 뷰어 id(참고용). 결과는 어느 뷰어든 먼저 보낸 것을 쓰고, 25초 안에 없으면 서버가 계산
  *   { type:'error', code, message }
  *   { type:'pong', t }
  */
@@ -27,7 +27,11 @@ const MAX_PLAYERS = 8;
 const MAX_HISTORY = 50;
 const THROW_MIN_INTERVAL_MS = 800;
 const AIM_MIN_INTERVAL_MS = 40;
-const RESULT_TIMEOUT_MS = 30000; // 게임 화면이 결과를 안 보내면 그 투구는 무효
+const RESULT_TIMEOUT_MS = 25000; // 게임 화면이 이 시간 안에 결과를 안 보내면 서버가 대신 계산
+const SERVER_SIM_TIMEOUT_MS = 15000;
+
+const path = require('path');
+const { Worker } = require('worker_threads');
 
 const { Game } = require('./game');
 
@@ -76,6 +80,7 @@ class Room {
     this.code = code;
     this.game = new Game();
     this.resultTimeout = opts.resultTimeout || RESULT_TIMEOUT_MS;
+    this.noServerSim = !!opts.noServerSim;
     this.resultTimer = null;
     this.swingLogs = [];
     this.players = new Map(); // id -> client
@@ -128,25 +133,55 @@ class Room {
     this.broadcast(this.summary());
     this.broadcastGame();
     clearTimeout(this.resultTimer);
-    this.resultTimer = setTimeout(() => {
-      if (this.game.voidPending()) {
-        this.broadcast({ type: 'error', code: 'result-timeout', message: '게임 화면에서 결과가 오지 않아 이번 투구는 무효예요. 다시 던져 주세요.' });
-        this.broadcastGame();
-      }
-    }, this.resultTimeout);
+    this.resultTimer = setTimeout(() => this.serverSimulate(entry), this.resultTimeout);
     if (this.resultTimer.unref) this.resultTimer.unref();
     return entry;
   }
 
+  /**
+   * 게임 화면에서 결과가 안 왔을 때: 서버가 같은 물리(public/physics.mjs)를 워커에서 돌려 결과를 낸다.
+   * 그것도 실패하면 그 투구는 무효.
+   */
+  serverSimulate(entry) {
+    if (!this.game.pending || this.game.pending.throwId !== entry.id) return;
+    const voidIt = () => {
+      if (this.game.pending && this.game.pending.throwId === entry.id && this.game.voidPending()) {
+        this.broadcast({ type: 'error', code: 'result-timeout', message: '결과를 계산하지 못해 이번 투구는 무효예요. 다시 던져 주세요.' });
+        this.broadcastGame();
+      }
+    };
+    if (this.noServerSim) return voidIt();
+    let worker;
+    try {
+      worker = new Worker(path.join(__dirname, 'sim-worker.mjs'), { workerData: { data: entry.data, rack: entry.rack } });
+    } catch (e) {
+      console.error(e);
+      return voidIt();
+    }
+    this.worker = worker;
+    const kill = setTimeout(() => { worker.terminate(); voidIt(); }, SERVER_SIM_TIMEOUT_MS);
+    worker.once('message', (m) => {
+      clearTimeout(kill);
+      worker.terminate();
+      if (m && m.standing) this.applyResult(null, { throwId: entry.id, standing: m.standing, source: 'server' });
+      else voidIt();
+    });
+    worker.once('error', (e) => { clearTimeout(kill); console.error(e); voidIt(); });
+  }
+
+  /** 첫 결과를 쓴다. 게임 화면이 여러 개여도 먼저 끝난 화면(또는 서버) 결과 하나로 점수가 정해진다. */
   applyResult(viewer, msg) {
-    if (viewer !== this.host) return; // 호스트 뷰어 결과만 인정(여러 화면이 있어도 점수는 하나)
     const r = this.game.applyResult(Number(msg.throwId), msg.standing);
     if (!r) return;
+    r.by = viewer ? 'viewer' : 'server';
     clearTimeout(this.resultTimer);
     this.broadcastGame();
   }
 
-  close() { clearTimeout(this.resultTimer); }
+  close() {
+    clearTimeout(this.resultTimer);
+    if (this.worker) this.worker.terminate();
+  }
 
   addSwingLog(log) {
     this.swingLogs.push({ at: Date.now(), ...log });

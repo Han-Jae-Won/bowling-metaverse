@@ -180,8 +180,8 @@ function attachWs(server, rooms) {
   return wss;
 }
 
-async function start({ port = PORT, httpsPort = HTTPS_PORT, quiet = false, resultTimeout } = {}) {
-  const rooms = new RoomManager({ resultTimeout });
+async function start({ port = PORT, httpsPort = HTTPS_PORT, quiet = false, resultTimeout, noServerSim } = {}) {
+  const rooms = new RoomManager({ resultTimeout, noServerSim });
   const servers = [];
 
   const onRequest = makeHandler(rooms);

@@ -77,6 +77,7 @@ class Room {
     this.game = new Game();
     this.resultTimeout = opts.resultTimeout || RESULT_TIMEOUT_MS;
     this.resultTimer = null;
+    this.swingLogs = [];
     this.players = new Map(); // id -> client
     this.viewers = new Set();
     this.history = [];
@@ -146,6 +147,12 @@ class Room {
   }
 
   close() { clearTimeout(this.resultTimer); }
+
+  addSwingLog(log) {
+    this.swingLogs.push({ at: Date.now(), ...log });
+    if (this.swingLogs.length > 30) this.swingLogs.shift();
+    this.broadcast({ type: 'swingLogs', count: this.swingLogs.length }, { viewersOnly: true });
+  }
 }
 
 class Client {

@@ -14,7 +14,7 @@ const toDevice = (R, w) => ({ // R^T · w
  * 세계 좌표 진행 방향 travelDeg(북=0, 시계+)로 peak rad/s까지 흔든 뒤 놓는다.
  */
 function simulate({ gripOri, swingOri = gripOri, travelDeg, peak, spinDps = 0, ms = 900, opts }) {
-  const d = new SwingDetector(opts);
+  const d = new SwingDetector({ angleGain: 1, ...opts }); // 기하 검증은 배율 1로
   let t = 0;
   const feed = (ori, wWorldDps) => {
     d.addOrientation(ori);
@@ -96,4 +96,8 @@ test('방향 센서가 없어도 가속도 중력만으로 속도·회전은 낸
   assert.ok(Math.abs(r.speed - 500 * DEG * 0.7) < 0.1, JSON.stringify(r));
   assert.equal(r.angle, 0);
   assert.ok(Math.abs(r.spin - 200) < 1);
+});
+
+test('기본 방향 감도는 절반(실제 1°가 핀 앞 30cm라 둔감하게)', () => {
+  assert.equal(SwingDetector.DEFAULTS.angleGain, 0.5);
 });

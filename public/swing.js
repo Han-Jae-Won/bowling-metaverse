@@ -27,7 +27,7 @@
     minSpeed: 1.5,         // m/s 미만이면 투구 취소
     maxSpeed: 12,          // m/s 상한(센서 튐 방지)
     minSwingMs: 250,       // 잡고 이 시간 안에 놓으면 스윙으로 보지 않음
-    angleGain: 1.0,        // 실제 손 방향 각도에 곱하는 값
+    angleGain: 0.5,        // 실제 손 방향 각도에 곱하는 값(1°만 틀어도 핀 앞에서 30cm라, 기본은 절반으로 둔감하게)
     maxAngle: 15,          // 방향 각도 상한(도)
     maxAimTilt: 30,        // 이 각도(도)만큼 기울이면 조준 끝(±1)
     invertAngle: false,

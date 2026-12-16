@@ -67,12 +67,35 @@
     }
   }
 
+  // 감도 조정용 원본 센서 기록(최근 4초)
+  const raw = { motion: [], orient: [] };
+  const r2 = (v) => (v == null ? null : Math.round(v * 100) / 100);
+  const v3 = (o) => (o && o.x != null ? [r2(o.x), r2(o.y), r2(o.z)] : null);
+  function keepRaw(list, item) {
+    list.push(item);
+    while (list.length && list[0][0] < item[0] - 4000) list.shift();
+  }
+  function uploadSwing(result, gripAt, releaseAt) {
+    if (!$('sLog').checked || !net || !net.room) return;
+    const t0 = gripAt - 1000;
+    const log = {
+      name: $('nameLabel').textContent, ua: navigator.userAgent, opts: detector.opts, result,
+      gripAt: Math.round(gripAt), releaseAt: Math.round(releaseAt),
+      motion: raw.motion.filter((m) => m[0] >= t0), orient: raw.orient.filter((m) => m[0] >= t0),
+    };
+    fetch(`/api/swing-log?room=${encodeURIComponent(net.room)}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(log),
+    }).catch(() => {});
+  }
+
   function startSensors() {
     window.addEventListener('devicemotion', (e) => {
       const r = e.rotationRate;
       if (!r && !e.accelerationIncludingGravity) return;
       sensorSeen++;
       const now = performance.now();
+      // [t, rotationRate(alpha,beta,gamma), accG(x,y,z), acc(x,y,z)]
+      keepRaw(raw.motion, [Math.round(now), r ? [r2(r.alpha), r2(r.beta), r2(r.gamma)] : null, v3(e.accelerationIncludingGravity), v3(e.acceleration)]);
       detector.addSample({
         t: now,
         acc: e.acceleration && e.acceleration.x != null ? e.acceleration : null,
@@ -84,6 +107,7 @@
     let lastAimSent = 0;
     window.addEventListener('deviceorientation', (e) => {
       if (e.gamma == null) return;
+      keepRaw(raw.orient, [Math.round(performance.now()), r2(e.alpha), r2(e.beta), r2(e.gamma)]);
       detector.addOrientation(e);
       const aim = detector.aim;
       $('aimDot').style.left = `${50 + aim * 45}%`;
@@ -133,7 +157,10 @@
   const onRelease = (e) => {
     if (!detector.gripping) return;
     e && e.preventDefault();
-    const res = detector.release(performance.now());
+    const gripAt = detector.gripAt;
+    const releaseAt = performance.now();
+    const res = detector.release(releaseAt);
+    uploadSwing(res, gripAt, releaseAt);
     grip.classList.remove('held');
     $('gripText').innerHTML = '누른 채로<br />팔을 뒤로 → 앞으로 스윙<br /><b>떼면 던지기</b>';
     net && net.send({ type: 'state', state: 'idle' });
@@ -244,16 +271,17 @@
   $('sAngle').value = o.angleGain;
   $('sInvAngle').checked = o.invertAngle;
   $('sInvSpin').checked = o.invertSpin;
+  $('sLog').checked = saved.log !== false; // 4단계(실기기 테스트) 동안 기본으로 켬
   for (const id of ['sArm', 'sAngle']) bindOutput($(id));
   const saveSettings = () => {
     const s = {
       armLength: +$('sArm').value, angleGain: +$('sAngle').value,
       invertAngle: $('sInvAngle').checked, invertSpin: $('sInvSpin').checked,
     };
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...s, log: $('sLog').checked }));
     detector.setOptions(s);
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
   };
-  for (const id of ['sArm', 'sAngle', 'sInvAngle', 'sInvSpin']) $(id).addEventListener('change', saveSettings);
+  for (const id of ['sArm', 'sAngle', 'sInvAngle', 'sInvSpin', 'sLog']) $(id).addEventListener('change', saveSettings);
 
   function bindOutput(input) {
     const out = input.parentElement.querySelector('output');

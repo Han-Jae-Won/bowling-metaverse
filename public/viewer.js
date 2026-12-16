@@ -34,6 +34,13 @@ const net = new Net({
       case 'state': { const p = players.get(msg.player); if (p) { p.state = msg.state; renderPlayers(); } return; }
       case 'throw': addLog(msg, '…'); queue.push(msg); return;
       case 'game': return onGame(msg);
+      case 'swingLogs': {
+        const a = $('swingLogs');
+        a.href = `/api/swing-logs?room=${net.room}`;
+        a.textContent = `📥 스윙 기록 받기 (${msg.count}개, 감도 조정용)`;
+        a.classList.remove('hidden');
+        return;
+      }
       case 'error': return showBanner(esc(msg.message));
     }
   },

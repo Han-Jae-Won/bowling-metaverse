@@ -12,6 +12,11 @@ let colorIdx = 0;
 const queue = [];     // 아직 굴리지 않은 투구
 let current = null;   // 지금 굴러가는 투구 { t, color }
 let resetAt = 0;      // 결과를 보여준 뒤 핀을 다시 세울 시각
+let myId = null;      // 이 화면의 접속 id
+let hostId = null;    // 물리 결과를 서버에 보내는 화면(가장 먼저 연 화면)
+let game = null;      // 서버의 게임 상태(차례, 점수, 다음 랙)
+let lastShown = null; // 마지막으로 배너를 띄운 투구 id
+let rackKey = '';     // 지금 세워 둔 핀 상태
 
 // ---------------- 네트워크 (프로토콜은 1단계 그대로) ----------------
 const net = new Net({
@@ -28,6 +33,7 @@ const net = new Net({
       case 'aim': { const p = players.get(msg.player); if (p) p.aim = msg.aim; return; }
       case 'state': { const p = players.get(msg.player); if (p) { p.state = msg.state; renderPlayers(); } return; }
       case 'throw': addLog(msg, '…'); queue.push(msg); return;
+      case 'game': return onGame(msg);
       case 'error': return showBanner(esc(msg.message));
     }
   },
@@ -35,6 +41,8 @@ const net = new Net({
 net.connect();
 
 async function onWelcome(msg) {
+  myId = msg.id;
+  if (msg.game) onGame(msg);
   $('roomCode').textContent = msg.room;
   const u = new URL(location.href);
   u.searchParams.set('room', msg.room);
@@ -59,11 +67,65 @@ function onRoom(msg) {
   }
   for (const id of [...players.keys()]) if (!seen.has(id)) players.delete(id);
   renderPlayers();
+  renderScore();
+}
+
+function onGame(msg) {
+  const prevPhase = game && game.phase, prevNumber = game && game.number;
+  game = msg.game;
+  hostId = msg.host;
+  const last = game.last;
+  if (last && last.throwId !== lastShown) {
+    lastShown = last.throwId;
+    const cell = document.querySelector(`#throw-${last.throwId} .res`);
+    if (cell) cell.textContent = last.mark;
+    const text = last.mark === 'X' ? '스트라이크! 🎉' : last.mark === '/' ? '스페어! ✨' : last.knocked === 0 ? (last.ball === 1 ? '거터 😢' : '0핀') : `${last.knocked}핀`;
+    showBanner(`${esc(last.name)} · ${text}`);
+  }
+  if (game.phase === 'over' && (prevPhase !== 'over' || prevNumber !== game.number)) {
+    const ranked = game.players.filter((p) => p.done).sort((a, b) => b.total - a.total);
+    if (ranked.length) showBanner(`게임 끝! 🏆 ${esc(ranked[0].name)} ${ranked[0].total}점`, 8000);
+  }
+  renderScore();
+  renderTurn();
+}
+
+const colorOf = (id) => (players.get(id) || {}).color || '#6b7280';
+
+function renderTurn() {
+  const el = $('turn');
+  const cur = game && game.current;
+  if (!cur || game.phase === 'over') { el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  el.style.setProperty('--pc', colorOf(cur.id));
+  const p = players.get(cur.id);
+  el.innerHTML = `<b>${esc(cur.name)}</b>님 차례 ${p && p.state === 'gripping' ? '🎳' : ''}<small>${cur.frame}프레임 ${cur.ball}구</small>`;
+}
+
+function renderScore() {
+  const t = $('score');
+  if (!game || !game.players.length) {
+    t.innerHTML = '<tr><td class="muted">휴대폰으로 QR을 찍어 들어오면 점수판이 생겨요. 들어온 순서대로 한 프레임씩 던져요.</td></tr>';
+    return;
+  }
+  const cur = game.current;
+  let h = '<tr><th>이름</th>' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<th>${n}</th>`).join('') + '<th>합계</th></tr>';
+  for (const p of game.players) {
+    const isCur = cur && p.id === cur.id && game.phase !== 'over';
+    h += `<tr class="${isCur ? 'cur' : ''} ${p.connected ? '' : 'off'}"><td class="name" style="border-left-color:${colorOf(p.id)}"><i style="background:${colorOf(p.id)}"></i>${esc(p.name)}</td>`;
+    p.frames.forEach((f, i) => {
+      const now = isCur && cur.frame === i + 1;
+      h += `<td class="f ${now ? 'now' : ''}"><div class="marks">${f.marks.map((m) => `<span>${m}</span>`).join('')}</div><div class="cum">${f.score ?? ''}</div></td>`;
+    });
+    h += `<td class="total">${p.total}</td></tr>`;
+  }
+  t.innerHTML = h;
 }
 
 function renderPlayers() {
   $('pCount').textContent = players.size ? `(${players.size})` : '';
   if (!players.size) { $('players').innerHTML = '<li class="muted">휴대폰으로 QR을 찍어 들어오세요</li>'; return; }
+  renderTurn();
   $('players').innerHTML = [...players.values()].map((p) =>
     `<li><i style="background:${p.color}"></i>${esc(p.name)} <small>${p.throws}구</small>${p.state === 'gripping' ? ' <b class="grip-tag">스윙 중</b>' : ''}</li>`
   ).join('');
@@ -87,7 +149,8 @@ sim.resetPins();
 function launch(t) {
   const p = players.get(t.player);
   current = { t, color: p ? p.color : '#e5e7eb' };
-  sim.resetPins(); // 2단계: 매 투구 새 랙. 3단계에서 프레임 규칙(두 번째 투구는 남은 핀만)으로 바꾼다.
+  sim.resetPins(t.rack || null); // 서버가 정한 이번 투구의 핀(두 번째 투구면 남은 핀만)
+  rackKey = rackString(t.rack);
   ballMat.color.set(current.color);
   ballMesh.visible = true;
   trail.length = 0;
@@ -97,10 +160,15 @@ function launch(t) {
 
 sim.onDone = (r) => {
   const t = current.t;
-  const text = r.gutter && r.knocked === 0 ? '거터' : r.knocked === 10 ? '스트라이크!' : `${r.knocked}핀`;
-  showBanner(`${esc(t.name)} · ${text}${r.knocked === 10 ? ' 🎉' : r.gutter ? ' 😢' : ''}`);
-  const cell = document.querySelector(`#throw-${t.id} .res`);
-  if (cell) cell.textContent = r.gutter && r.knocked === 0 ? 'G' : r.knocked === 10 ? 'X' : r.knocked;
+  if (t.local) {
+    // 콘솔 테스트 투구: 점수에 안 들어가고 이 화면에만 표시
+    showBanner(`${esc(t.name)} · ${r.knocked}핀 (연습)`);
+    const cell = document.querySelector(`#throw-${t.id} .res`);
+    if (cell) cell.textContent = r.knocked;
+  } else if (myId && myId === hostId) {
+    // 점수는 호스트 화면의 물리 결과 하나로 정한다. 배너는 서버가 game 메시지로 모두에게 알려 준다.
+    net.send({ type: 'result', throwId: t.id, standing: r.standing });
+  }
   updatePinMap();
   // 3단계 점수 계산이 받아 쓸 수 있게 이벤트로 알린다.
   window.dispatchEvent(new CustomEvent('bowling:result', { detail: { throw: t, ...r } }));
@@ -373,12 +441,21 @@ function loop(now) {
   last = now;
 
   if (sim.phase === 'done' && now > resetAt) {
-    sim.resetPins();
+    sim.phase = 'idle';
     ballMesh.visible = false;
     current = null;
-    updatePinMap();
+    rackKey = '';
   }
-  if ((sim.phase === 'idle') && queue.length) launch(queue.shift());
+  if (sim.phase === 'idle' && queue.length) launch(queue.shift());
+  // 기다리는 동안에는 서버가 알려 준 다음 랙(남은 핀)을 세워 둔다
+  if (sim.phase === 'idle') {
+    const want = game ? game.rack : null;
+    if (rackString(want) !== rackKey) {
+      sim.resetPins(want);
+      rackKey = rackString(want);
+      updatePinMap();
+    }
+  }
 
   sim.step(dt);
 
@@ -410,12 +487,19 @@ requestAnimationFrame(loop);
 
 // ---------------- 기타 ----------------
 let bannerTimer = null;
-function showBanner(html) {
+function showBanner(html, ms = 2500) {
   $('banner').innerHTML = html;
   $('banner').classList.remove('hidden');
   clearTimeout(bannerTimer);
-  bannerTimer = setTimeout(() => $('banner').classList.add('hidden'), 2500);
+  bannerTimer = setTimeout(() => $('banner').classList.add('hidden'), ms);
 }
+
+$('newGame').addEventListener('click', () => {
+  if (game && game.players.some((p) => p.frames.some((f) => f.marks.length)) && game.phase !== 'over' &&
+      !confirm('진행 중인 점수를 지우고 새 게임을 시작할까요?')) return;
+  net.send({ type: 'newGame' });
+});
+function rackString(r) { return r ? r.map((x) => (x ? 1 : 0)).join('') : '1111111111'; }
 function signed(v, d) { return (v > 0 ? '+' : '') + Number(v).toFixed(d); }
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
@@ -424,8 +508,10 @@ let fakeId = 0;
 window.__viewer = {
   sim, queue, players, renderer, scene, camera,
   get current() { return current; },
+  get game() { return game; },
+  get isHost() { return myId === hostId; },
   throw(data, name = '테스트') {
-    const t = { id: `L${++fakeId}`, player: null, name, data: { speed: 8, angle: 0, spin: 0, aim: 0, source: 'test', ...data } };
+    const t = { id: `L${++fakeId}`, local: true, player: null, name, rack: game ? game.rack : null, data: { speed: 8, angle: 0, spin: 0, aim: 0, source: 'test', ...data } };
     addLog(t, '…');
     queue.push(t);
   },

@@ -1,7 +1,7 @@
 {
   "name": "bowling-metaverse",
   "version": "0.1.0",
-  "description": "휴대폰 모션으로 던지는 멀티플레이 볼링 (2단계: 3D 레인 + 물리)",
+  "description": "휴대폰 모션으로 던지는 멀티플레이 볼링 (3단계: 멀티플레이)",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

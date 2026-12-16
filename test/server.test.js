@@ -106,3 +106,57 @@ test('방이 비면 지워진다, 정적 파일/QR 제공', async (t) => {
   assert.equal(qr.status, 200);
   assert.match(await qr.text(), /<svg/);
 });
+
+test('차례, 호스트 뷰어 결과로 점수, 결과가 안 오면 무효', async (t) => {
+  const srv = await start({ port: 0, httpsPort: 0, quiet: true, resultTimeout: 300 });
+  t.after(() => srv.close());
+  const join = async (hello) => {
+    const c = client(srv.httpPort);
+    await c.open();
+    c.send({ type: 'hello', ...hello });
+    c.welcome = await c.next((m) => m.type === 'welcome');
+    return c;
+  };
+  const host = await join({ role: 'viewer' });
+  const room = host.welcome.room;
+  const v2 = await join({ role: 'viewer', room });
+  assert.equal(v2.welcome.host, host.welcome.id);
+  const a = await join({ role: 'controller', room, name: '가' });
+  const b = await join({ role: 'controller', room, name: '가' });
+  assert.equal(b.welcome.name, '가2');
+  assert.equal(a.welcome.game.current.name, '가');
+
+  b.send({ type: 'throw', data: { speed: 7 } });
+  const err = await b.next((m) => m.type === 'error');
+  assert.equal(err.code, 'not-your-turn');
+  assert.match(err.message, /가님 차례/);
+
+  a.send({ type: 'throw', data: { speed: 7 } });
+  const th = await host.next((m) => m.type === 'throw');
+  assert.deepEqual([th.frame, th.ball], [1, 1]);
+  assert.equal(th.rack.filter(Boolean).length, 10);
+
+  // 호스트가 아닌 뷰어의 결과는 무시, 호스트 결과로 점수
+  const standing = new Array(10).fill(false); standing[6] = true; standing[9] = true;
+  v2.send({ type: 'result', throwId: th.id, standing: new Array(10).fill(false) });
+  host.send({ type: 'result', throwId: th.id, standing });
+  const g = await a.next((m) => m.type === 'game' && m.game.last);
+  assert.equal(g.game.last.knocked, 8);
+  assert.deepEqual(g.game.current, { id: a.welcome.id, name: '가', frame: 1, ball: 2 });
+  assert.deepEqual(g.game.rack, standing);
+
+  // 결과가 안 오면 무효, 같은 사람이 다시
+  await new Promise((r) => setTimeout(r, 850));
+  a.send({ type: 'throw', data: { speed: 7 } });
+  const th2 = await host.next((m) => m.type === 'throw');
+  assert.equal(th2.ball, 2);
+  assert.equal((await a.next((m) => m.type === 'error')).code, 'result-timeout');
+  const g2 = await host.next((m) => m.type === 'game' && m.game.phase === 'ready' && m.game.pending == null && m.game.current.ball === 2);
+  assert.equal(g2.game.current.name, '가');
+
+  // 새 게임
+  host.send({ type: 'newGame' });
+  const g3 = await b.next((m) => m.type === 'game' && m.game.number === 2);
+  assert.equal(g3.game.players[0].total, 0);
+  for (const c of [host, v2, a, b]) c.ws.close();
+});

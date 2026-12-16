@@ -144,8 +144,8 @@ function attachWs(server, rooms) {
   return wss;
 }
 
-async function start({ port = PORT, httpsPort = HTTPS_PORT, quiet = false } = {}) {
-  const rooms = new RoomManager();
+async function start({ port = PORT, httpsPort = HTTPS_PORT, quiet = false, resultTimeout } = {}) {
+  const rooms = new RoomManager({ resultTimeout });
   const servers = [];
 
   const httpServer = http.createServer(onRequest);

@@ -11,6 +11,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createSound } from './sound.js';
 
 const W = window.RaccoonWorld;
 const $ = (id) => document.getElementById(id);
@@ -827,41 +828,28 @@ function popAt(x, y, z, html, cls = '') {
   pops.push({ el, v: new THREE.Vector3(x, y, z) });
   setTimeout(() => { el.remove(); pops.splice(pops.findIndex((p) => p.el === el), 1); }, 1100);
 }
-let audio = null;
-function sfx(kind) {
-  if (!audio) return;
-  const t = audio.currentTime;
-  const o = audio.createOscillator(), g = audio.createGain();
-  o.connect(g); g.connect(audio.destination);
-  if (kind === 'eat') { o.type = 'triangle'; o.frequency.setValueAtTime(660, t); o.frequency.exponentialRampToValueAtTime(1320, t + 0.08); g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18); o.start(t); o.stop(t + 0.2); }
-  else if (kind === 'bark') { o.type = 'sawtooth'; o.frequency.setValueAtTime(320, t); o.frequency.exponentialRampToValueAtTime(140, t + 0.12); g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.15); o.start(t); o.stop(t + 0.16);
-    const o2 = audio.createOscillator(); o2.type = 'sawtooth'; o2.connect(g); o2.frequency.setValueAtTime(300, t + 0.2); o2.frequency.exponentialRampToValueAtTime(130, t + 0.32); o2.start(t + 0.2); o2.stop(t + 0.34); g.gain.setValueAtTime(0.18, t + 0.2); g.gain.exponentialRampToValueAtTime(0.001, t + 0.34); }
-  else if (kind === 'spill') { o.type = 'square'; o.frequency.setValueAtTime(180, t); o.frequency.exponentialRampToValueAtTime(60, t + 0.3); g.gain.setValueAtTime(0.1, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35); o.start(t); o.stop(t + 0.36); }
-  else if (kind === 'hurt') { o.type = 'sine'; o.frequency.setValueAtTime(500, t); o.frequency.exponentialRampToValueAtTime(120, t + 0.4); g.gain.setValueAtTime(0.15, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.45); o.start(t); o.stop(t + 0.46); }
-}
-$('soundBtn').addEventListener('click', () => {
-  if (!audio) { audio = new (window.AudioContext || window.webkitAudioContext)(); $('soundBtn').textContent = '🔊'; }
-  else if (audio.state === 'running') { audio.suspend(); $('soundBtn').textContent = '🔇'; }
-  else { audio.resume(); $('soundBtn').textContent = '🔊'; }
-});
+const sound = createSound('raccoon', $('soundBtn'));
+const sfx = (name, x) => sound.sfx(name, x == null ? {} : { pan: x / 18 });
+let lastPhase = null, lastCount = 0;
 
 function onFx(m) {
   const r = m.player && racc.get(m.player);
   if (m.fx === 'eat') {
     if (r) r.eatT = clock.getElapsed();
     popAt(m.x, 0.9, m.z, `+${m.pts}`, m.pts >= 3 ? 'big' : '');
-    sfx('eat');
+    sfx(m.pts >= 3 ? 'eatBig' : 'eat', m.x);
   } else if (m.fx === 'bark') {
     const el = document.createElement('div'); el.className = 'bark'; el.textContent = '멍! 멍!';
     $('labels').appendChild(el);
     pops.push({ el, v: new THREE.Vector3(dog.x, 1.4, dog.z), follow: dog });
     setTimeout(() => { el.remove(); pops.splice(pops.findIndex((p) => p.el === el), 1); }, 1000);
-    sfx('bark');
+    sfx('bark', dog.x);
   } else if (m.fx === 'caught') {
     if (r) popAt(r.x, 1.0, r.z, m.lost ? `-${m.lost}` : '앗!', 'bad');
     banner(`🐕 ${esc(m.name)} 잡혔다!${m.lost ? ` -${m.lost}점` : ''}`, 1800);
-    sfx('hurt');
-  } else if (m.fx === 'spill') { sfx('spill'); }
+    sfx('hurt', r ? r.x : 0);
+  } else if (m.fx === 'spill') { sfx('spill', W.CANS[m.can] ? W.CANS[m.can].x : 0); }
+  else if (m.fx === 'dash') { sfx('dash', r ? r.x : 0); }
 }
 
 // ======================= 화면 UI =======================
@@ -1053,6 +1041,14 @@ function loop() {
       if ($('timer').textContent !== txt) { $('timer').textContent = txt; $('timer').classList.toggle('low', s <= 10); }
     }
     const cd = game.phase === 'countdown' ? Math.max(1, Math.ceil((game.countdownTo - sNow) / 1000)) : 0;
+    if (cd && cd !== lastCount) sfx('tick');
+    lastCount = cd;
+    if (game.phase !== lastPhase) {
+      if (game.phase === 'play' && lastPhase === 'countdown') sfx('go');
+      if (game.phase === 'result' && lastPhase === 'play') sfx('end');
+      sound.music(game.phase === 'play' ? 0.22 : 0.32);
+      lastPhase = game.phase;
+    }
     $('count').classList.toggle('hidden', !cd);
     if (cd && $('count').textContent !== String(cd)) $('count').textContent = cd;
   }
@@ -1062,4 +1058,4 @@ function loop() {
 }
 requestAnimationFrame(loop);
 
-window.__raccoon = { scene, camera, renderer, racc, foods, dog, get game() { return game; }, net, THREE };
+window.__raccoon = { sound, scene, camera, renderer, racc, foods, dog, get game() { return game; }, net, THREE };

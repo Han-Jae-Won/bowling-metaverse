@@ -1,9 +1,9 @@
 'use strict';
 /*
- * 볼링 메타버스 실시간 서버
+ * 모션 메타버스 실시간 서버 (너구리 야식 대작전)
  *  - 정적 파일(public/) 제공
- *  - WebSocket(/ws): 방 단위로 컨트롤러(휴대폰)와 뷰어(게임 화면)를 연결
- *  - 휴대폰 센서는 HTTPS에서만 동작하므로, 로컬에서는 자체 서명 인증서로 HTTPS도 같이 연다.
+ *  - WebSocket(/ws): 방 단위로 게임패드(휴대폰)와 게임 화면(뷰어)을 연결
+ *  - 휴대폰 진동·화면 꺼짐 방지는 HTTPS에서 잘 동작하므로, 로컬에서는 자체 서명 인증서로 HTTPS도 같이 연다.
  *
  * 환경 변수
  *  PORT        HTTP 포트 (기본 3000)
@@ -27,8 +27,9 @@ const CERT_DIR = path.join(__dirname, '.cert');
 const VENDOR = {
   '/vendor/three.module.js': path.join(path.dirname(require.resolve('three')), 'three.module.js'),
   '/vendor/three.core.js': path.join(path.dirname(require.resolve('three')), 'three.core.js'),
-  '/vendor/cannon-es.js': path.join(path.dirname(require.resolve('cannon-es')), 'cannon-es.js'),
 };
+
+const THREE_JSM = path.join(path.dirname(require.resolve('three')), '..', 'examples', 'jsm');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -54,10 +55,8 @@ function isLocalHost(host) {
 }
 
 /** 휴대폰에서 열 컨트롤러 주소. localhost로 열었으면 LAN IP + HTTPS 포트로 바꿔 준다. */
-function controllerUrl(req, room, kind) {
-  // 볼링은 controller.html, 파티 게임은 공용 컨트롤러 play.html
-  const page = kind && kind !== 'bowling' ? 'play.html' : 'controller.html';
-  const q = `/${page}?room=${encodeURIComponent(room)}`;
+function controllerUrl(req, room) {
+  const q = `/pad.html?room=${encodeURIComponent(room)}`;
   const host = req.headers['x-forwarded-host'] || req.headers.host;
   if (isLocalHost(host) && HTTPS_PORT) {
     const ip = lanAddresses()[0];
@@ -72,51 +71,13 @@ function controllerUrl(req, room, kind) {
   return `${proto}://${host}${q}`;
 }
 
-const roomKind = (rooms, code) => { const r = rooms.rooms.get(code); return r ? r.kind : null; };
-
-const MAX_SWING_LOG = 256 * 1024;
-
-function readBody(req, limit) {
-  return new Promise((resolve, reject) => {
-    let size = 0;
-    const chunks = [];
-    req.on('data', (c) => {
-      size += c.length;
-      if (size > limit) { reject(new Error('too-big')); req.destroy(); return; }
-      chunks.push(c);
-    });
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-    req.on('error', reject);
-  });
-}
-
 async function handleHttp(req, res, rooms) {
   const url = new URL(req.url, 'http://x');
-
-  // 실기기 감도 조정용 스윙 기록: 컨트롤러가 올리고, 게임 화면에서 한 파일로 받는다(방이 있는 동안만 메모리에 보관)
-  if (url.pathname === '/api/swing-log' || url.pathname === '/api/swing-logs') {
-    const room = rooms.rooms.get((url.searchParams.get('room') || '').toUpperCase());
-    if (!room) { res.writeHead(404); return res.end('no room'); }
-    if (req.method === 'POST' && url.pathname === '/api/swing-log') {
-      let log;
-      try { log = JSON.parse(await readBody(req, MAX_SWING_LOG)); } catch { res.writeHead(400); return res.end('bad log'); }
-      room.addSwingLog(log);
-      res.writeHead(204); return res.end();
-    }
-    if (req.method === 'GET' && url.pathname === '/api/swing-logs') {
-      res.writeHead(200, {
-        'Content-Type': MIME['.json'], 'Cache-Control': 'no-store',
-        'Content-Disposition': `attachment; filename="swing-logs-${room.code}.json"`,
-      });
-      return res.end(JSON.stringify({ room: room.code, at: new Date().toISOString(), logs: room.swingLogs }));
-    }
-    res.writeHead(405); return res.end();
-  }
 
   if (url.pathname === '/qr.svg') {
     const room = (url.searchParams.get('room') || '').toUpperCase();
     if (!RoomManager.isValidCode(room)) { res.writeHead(400); return res.end('bad room'); }
-    const link = controllerUrl(req, room, roomKind(rooms, room));
+    const link = controllerUrl(req, room);
     const svg = await QRCode.toString(link, { type: 'svg', margin: 1, width: 240 });
     res.writeHead(200, { 'Content-Type': MIME['.svg'], 'Cache-Control': 'no-store' });
     return res.end(svg);
@@ -126,10 +87,21 @@ async function handleHttp(req, res, rooms) {
     const room = (url.searchParams.get('room') || '').toUpperCase();
     if (!RoomManager.isValidCode(room)) { res.writeHead(400); return res.end('bad room'); }
     res.writeHead(200, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store' });
-    return res.end(JSON.stringify({ url: controllerUrl(req, room, roomKind(rooms, room)) }));
+    return res.end(JSON.stringify({ url: controllerUrl(req, room) }));
   }
 
   if (url.pathname === '/healthz') { res.writeHead(200); return res.end('ok'); }
+
+  // three.js 부가 기능(후처리 효과 등): /vendor/jsm/... → node_modules/three/examples/jsm/...
+  if (url.pathname.startsWith('/vendor/jsm/')) {
+    const file = path.normalize(path.join(THREE_JSM, decodeURIComponent(url.pathname.slice('/vendor/jsm/'.length))));
+    if (!file.startsWith(THREE_JSM + path.sep) || !file.endsWith('.js')) { res.writeHead(403); return res.end(); }
+    return fs.readFile(file, (err, data) => {
+      if (err) { res.writeHead(404); return res.end('not found'); }
+      res.writeHead(200, { 'Content-Type': MIME['.js'], 'Cache-Control': 'public, max-age=86400' });
+      res.end(data);
+    });
+  }
 
   if (VENDOR[url.pathname]) {
     return fs.readFile(VENDOR[url.pathname], (err, data) => {
@@ -168,7 +140,7 @@ async function loadCert() {
     return { key: fs.readFileSync(keyFile), cert: fs.readFileSync(certFile) };
   }
   const selfsigned = require('selfsigned');
-  const pems = await selfsigned.generate([{ name: 'commonName', value: 'bowling.local' }], {
+  const pems = await selfsigned.generate([{ name: 'commonName', value: 'motion.local' }], {
     algorithm: 'sha256',
     keySize: 2048,
   });
@@ -184,8 +156,8 @@ function attachWs(server, rooms) {
   return wss;
 }
 
-async function start({ port = PORT, httpsPort = HTTPS_PORT, quiet = false, resultTimeout, noServerSim } = {}) {
-  const rooms = new RoomManager({ resultTimeout, noServerSim });
+async function start({ port = PORT, httpsPort = HTTPS_PORT, quiet = false } = {}) {
+  const rooms = new RoomManager();
   const servers = [];
 
   const onRequest = makeHandler(rooms);
@@ -207,8 +179,8 @@ async function start({ port = PORT, httpsPort = HTTPS_PORT, quiet = false, resul
 
   if (!quiet) {
     const ips = lanAddresses();
-    console.log('\n🎳 볼링 서버 실행 중');
-    console.log(`  게임 화면(PC):   http://localhost:${httpServer.address().port}/viewer.html`);
+    console.log('\n🦝 너구리 야식 대작전 서버 실행 중');
+    console.log(`  게임 화면(PC):   http://localhost:${httpServer.address().port}/raccoon.html`);
     if (httpsServer) {
       for (const ip of ips) console.log(`  휴대폰/LAN:      https://${ip}:${httpsServer.address().port}/`);
       console.log('  (휴대폰에서 "안전하지 않음" 경고가 나오면 고급 → 계속 진행을 눌러 주세요)');

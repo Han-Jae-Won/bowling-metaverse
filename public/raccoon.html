@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>너구리 야식 대작전</title>
+  <link rel="stylesheet" href="raccoon.css" />
+</head>
+<body>
+  <canvas id="cv"></canvas>
+  <div id="labels" class="labels"></div>
+
+  <div id="lobby" class="lobby">
+    <div class="title">
+      <div class="kicker">밤 마당 먹이 쟁탈전</div>
+      <h1>너구리 야식 대작전</h1>
+      <p>휴대폰이 게임패드가 돼요. <b>방향키</b>로 움직이고 <b class="a">A</b> 대시, <b class="b">B</b> 쓰레기통 뒤지기.<br />
+        2분 동안 먹이를 가장 많이 모으면 1등. 마당 개한테 잡히면 모은 것의 30%를 떨어뜨려요.</p>
+      <ul class="foods"><li>🍎 사과 1</li><li>🌽 옥수수 2</li><li>🐟 생선 3</li><li>🥚 황금알 5</li></ul>
+    </div>
+    <div class="join">
+      <img id="qr" alt="QR" />
+      <div>
+        <div class="muted">휴대폰으로 QR을 찍거나 방 코드 입력</div>
+        <div id="roomCode" class="code">····</div>
+        <a id="ctrlLink" class="link" target="_blank"></a>
+        <div id="lobbyPlayers" class="lp"></div>
+        <button id="startBtn" class="start">▶ 시작</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="hud" class="hud hidden">
+    <div id="timer" class="timer">2:00</div>
+    <ol id="board" class="board"></ol>
+    <div class="roomtag">방 <b id="roomTag"></b></div>
+  </div>
+  <div id="banner" class="banner hidden"></div>
+  <div id="count" class="count hidden"></div>
+  <div id="result" class="result hidden"></div>
+  <div class="corner">
+    <button id="soundBtn" title="소리">🔇</button>
+    <button id="newGame" title="대기실로">↺</button>
+    <a href="/" title="다른 게임">⌂</a>
+  </div>
+  <div id="glError" class="gl-error hidden">이 브라우저에서 3D(WebGL)를 쓸 수 없어요. 크롬이나 사파리 최신 버전으로 열어 주세요.</div>
+
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three.module.js", "three/addons/": "/vendor/jsm/" } }
+  </script>
+  <script src="net.js"></script>
+  <script src="raccoon-world.js"></script>
+  <script type="module" src="raccoon.js"></script>
+</body>
+</html>

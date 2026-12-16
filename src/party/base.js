@@ -1,10 +1,6 @@
 'use strict';
 /*
- * 파티 게임 공통 틀 (야구 타격, 펀치, 달리기, 줄다리기, 낚시)
- *
- * 휴대폰은 "휘두름" 하나만 보낸다: { at(서버 시각 ms), power(1 이상, 세기), acc(m/s²), rot(deg/s), tap? }
- * 방향·각도는 안 쓰고, 언제 휘둘렀는지(타이밍), 몇 번 흔들었는지(횟수), 얼마나 셌는지(세기)만 쓴다.
- * 그래서 폰 종류나 쥐는 법이 달라도 감도 조정 없이 거의 똑같이 동작한다.
+ * 게임패드 게임 공통 틀 (지금은 너구리 게임). 휴대폰 입력은 input()으로 들어온다.
  *
  * 흐름: lobby → (시작) countdown 3초 → play → result → (다시 시작) countdown ...
  * prompt는 휴대폰에 보일 안내 { prompt, hot(지금 할 차례, 진동), wait(지금은 움직여도 소용없음) }.
@@ -29,6 +25,7 @@ class PartyGame {
     this.message = '';
     this.dirty = true;
     this.pending = null;    // Room 공통 코드(새 게임 막기)용. 파티 게임은 항상 null
+    this.resetGame();
   }
 
   static get minPlayers() { return 1; }
@@ -120,11 +117,8 @@ class PartyGame {
     return d;
   }
 
-  swing(clientId, sw) {
-    const card = this.card(clientId);
-    if (!card || this.phase !== 'play') return;
-    this.onSwing(card, sw, this.now());
-  }
+  /** 게임패드 입력(너구리 게임 등). 하위 게임이 input()을 덮어쓴다 */
+  input() {}
 
   // ---------- 순위 ----------
   ranked() {
@@ -169,7 +163,6 @@ class PartyGame {
   onLateJoin() {}
   onLeave() {}
   onStart() {}
-  onSwing() {}
   onTick() {}
   onTimeUp() { this.finish(); }
   onFinish() {}

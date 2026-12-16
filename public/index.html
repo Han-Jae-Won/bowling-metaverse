@@ -3,17 +3,109 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>모션 메타버스</title>
+  <title>모션 메타버스 — 3D 파티 · 보드 게임</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body class="home">
-  <h1>🎮 모션 메타버스</h1>
-  <p>PC나 TV에서 게임 화면을 열고, 각자 휴대폰을 게임패드로 연결해 같이 즐기세요.</p>
-  <h2>1. 게임 화면 열기</h2>
-  <a class="card feature" href="raccoon.html">🦝 너구리 야식 대작전 <span class="new">3D</span><small>밤 마당에서 먹이를 모으고 마당 개를 피하세요. 여럿이 동시에, 2분 승부.</small></a>
-  <a class="card feature tank" href="tank.html">🛡️ 강철 포격전 <span class="new">3D</span><small>해 질 녘 사막 기지에서 탱크 대결. 벽에 튕기는 포탄과 지뢰로 가장 많이 격파하면 승리.</small></a>
-  <a class="card feature snake" href="snake.html">🐍 뱀 대결 <span class="new">3D</span><small>새벽 이끼 정원에서 뱀끼리 길이 겨루기. 먹고 길어지고, 남의 몸에 머리를 박으면 탈락.</small></a>
-  <h2>2. 휴대폰으로 참가</h2>
-  <a class="card" href="pad.html">📱 게임패드로 참가<small>게임 화면의 QR을 찍거나 방 코드를 넣어요. 방향키와 A·B 버튼으로 해요.</small></a>
+  <h1>🎮 모션 메타버스 3D</h1>
+  <p>PC/TV에서 3D 게임방을 만들고, <b>휴대폰 조이스틱(8방향·360°)</b> 또는 <b>PC 키보드</b>로 바로 즐기세요. 각 게임 아래에서 열린 방 목록을 보고 바로 입장할 수 있어요.</p>
+
+  <div class="mode-bar">
+    <span>기본 조작 방식 선택</span>
+    <div class="mode-seg" role="radiogroup" aria-label="기본 조작 방식">
+      <button type="button" data-choice="phone" class="active">📱 휴대폰 조이스틱</button>
+      <button type="button" data-choice="keyboard">⌨️ PC 키보드 바로 플레이</button>
+    </div>
+  </div>
+
+  <h2>보드 · 테이블탑 3D 게임 (10종) <small id="roomCount"></small></h2>
+  <div id="boardGames"></div>
+
+  <h2>실시간 3D 액션 파티 게임 (3종)</h2>
+  <div id="actionGames"></div>
+
+  <h2>휴대폰 · 웹 게임패드로 참가</h2>
+  <a class="pad-card" href="pad.html">📱 게임패드로 참가 (8방향 · 360° 아날로그 · 키보드)
+    <small>열린 게임방 목록에서 선택하거나 QR/방 코드로 바로 입장해요.</small>
+  </a>
+
+  <script>
+    const BOARD_GAMES = [
+      { kind: 'alggagi', icon: '⚪', title: '3D 원목 알까기', desc: '비자나무 바둑판 위 물리 알까기. 360° 아날로그/키보드로 조준해 상대 돌을 떨어뜨리세요.' },
+      { kind: 'yut', icon: '🪵', title: '3D 윷놀이', desc: '멍석 위 3D 윷가락 4개 투척! 업기·잡기·지름길로 말 3개를 먼저 완주시키면 승리.' },
+      { kind: 'ice', icon: '🐧', title: '3D 빙산 얼음 깨기', desc: '오로라 바다 위 61칸 육각 빙산 생존전. 물고기를 모으고 얼음을 깨서 상대를 빠뜨리세요.' },
+      { kind: 'treasure', icon: '💎', title: '3D 보물섬 치킨게임', desc: '최대 12명 동시 심리 보드. 함정 2회 전에 A 계속 탐험 vs B 캠프 귀환!' },
+      { kind: 'monopoly', icon: '🏙️', title: '3D 미니 부동산 보드', desc: '16칸 도시 보드에서 주사위를 굴려 땅을 사고 Lv.3 랜드마크까지 건설하세요.' },
+      { kind: 'tower', icon: '🪜', title: '3D 사다리·뱀 타워 레이스', desc: '36층 나선형 입체 유적 타워 등반! 사다리 도약·뱀 활강·B 방해 번개.' },
+      { kind: 'othello', icon: '⚫', title: '3D 멀티 컬러 오델로', desc: '8×8 초록 펠트 보드, 2인 흑백 또는 3~4인 멀티 컬러 파도타기 돌 뒤집기.' },
+      { kind: 'catan', icon: '🏝️', title: '3D 헥스 섬 개척 보드', desc: '19칸 입체 육각 섬에서 주사위 자원을 수확하고 마을·도시를 세워 6점 선취!' },
+      { kind: 'blokus', icon: '🧩', title: '3D 입체 블록 땅따먹기', desc: '12×12 아크릴 보드에 12종 폴리오미노 블록을 대각선 꼭짓점으로 이어 붙이세요.' },
+      { kind: 'bomber', icon: '💣', title: '3D 보드 폭탄 대전', desc: '13×11 격자 보드 실시간 폭파전! 상자 파괴, 아이템 수집, B 폭탄 킥.' },
+    ];
+    const ACTION_GAMES = [
+      { kind: 'raccoon', icon: '🦝', title: '너구리 야식 대작전', desc: '밤 마당에서 먹이를 모으고 마당 개를 피하세요. 여럿이 동시에 2분 승부.' },
+      { kind: 'tank', icon: '🛡️', title: '강철 포격전', desc: '해 질 녘 사막 기지 탱크전. 벽 반사 포탄과 연쇄 폭발 지뢰.' },
+      { kind: 'snake', icon: '🐍', title: '뱀 대결', desc: '새벽 이끼 정원 뱀 대결. 먹고 길어지고, 독으로 마비시키세요.' },
+    ];
+
+    function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+    function renderCards(containerId, list) {
+      document.getElementById(containerId).innerHTML = list.map((g) => `
+        <div class="game-item" data-game="${g.kind}">
+          <a class="card feature ${g.kind}" href="${g.kind}.html">
+            <span class="new-room">+ 새 방 만들기</span>
+            ${g.icon} ${g.title} <span class="new">3D</span>
+            <small>${g.desc}</small>
+          </a>
+          <div class="rooms-strip" id="rooms-${g.kind}"><span class="empty">열린 방 없음</span></div>
+        </div>
+      `).join('');
+    }
+    renderCards('boardGames', BOARD_GAMES);
+    renderCards('actionGames', ACTION_GAMES);
+
+    // 기본 조작 방식 선택
+    const modeBtns = [...document.querySelectorAll('.mode-seg button')];
+    function setChoice(mode) {
+      localStorage.setItem('bowl.inputChoice', mode);
+      modeBtns.forEach((b) => b.classList.toggle('active', b.dataset.choice === mode));
+    }
+    modeBtns.forEach((b) => b.addEventListener('click', () => setChoice(b.dataset.choice)));
+    setChoice(localStorage.getItem('bowl.inputChoice') === 'keyboard' ? 'keyboard' : 'phone');
+
+    // 게임별 실시간 방 목록 갱신
+    const ALL_KINDS = [...BOARD_GAMES, ...ACTION_GAMES].map((g) => g.kind);
+    function loadRooms() {
+      fetch('/api/rooms')
+        .then((r) => r.json())
+        .then(({ rooms }) => {
+          const byKind = new Map();
+          for (const k of ALL_KINDS) byKind.set(k, []);
+          for (const r of rooms || []) {
+            if (!byKind.has(r.kind)) byKind.set(r.kind, []);
+            byKind.get(r.kind).push(r);
+          }
+          document.getElementById('roomCount').textContent = rooms && rooms.length ? `현재 열린 방 ${rooms.length}개` : '';
+          for (const [kind, list] of byKind) {
+            const el = document.getElementById(`rooms-${kind}`);
+            if (!el) continue;
+            if (!list.length) {
+              el.innerHTML = '<span class="empty">열린 방 없음 — 위 카드를 눌러 새 방을 열어 보세요</span>';
+              continue;
+            }
+            el.innerHTML = list.map((r) => {
+              const st = r.phase === 'lobby' ? '대기중' : r.phase === 'play' ? '진행중' : '결과';
+              return `<span class="room-chip"><b>${esc(r.code)}</b> ${st} · ${r.players}/${r.maxPlayers}명
+                <a href="${esc(kind)}.html?room=${esc(r.code)}">화면 입장</a>
+                <a class="pad" href="pad.html?room=${esc(r.code)}">패드 참가</a>
+              </span>`;
+            }).join('');
+          }
+        })
+        .catch(() => {});
+    }
+    loadRooms();
+    setInterval(loadRooms, 4000);
+  </script>
 </body>
 </html>

@@ -18,6 +18,7 @@ class TankGame extends PartyGame {
   static get title() { return '강철 포격전'; }
   static get tickMs() { return 50; }
   static get buttons() { return { A: '발사', B: '지뢰' }; }
+  static get defaultName() { return '탱크'; }
 
   resetCard(c) {
     c.x = 0; c.z = 0; c.h = 0; c.v = 0;

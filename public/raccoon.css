@@ -51,8 +51,35 @@ body::after { content: ""; position: fixed; inset: 0; pointer-events: none; back
 .result ol { text-align: left; padding-left: 1.4em; font-size: 1.2em; }
 .result li { padding: 4px 0; }
 .result li b { float: right; color: #fcd34d; margin-left: 20px; }
-.corner { position: fixed; left: 14px; bottom: 14px; display: flex; gap: 8px; }
+.result-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
+.result-actions .sub { font: inherit; font-weight: 700; padding: 12px 18px; border-radius: 14px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.08); color: #e2e8f0; cursor: pointer; }
+.result-actions .sub.exit { border-color: rgba(248,113,113,.35); background: rgba(239,68,68,.15); color: #fca5a5; }
+.corner { position: fixed; left: 14px; bottom: 14px; display: flex; gap: 8px; z-index: 15; }
 .corner button, .corner a { font: inherit; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); background: rgba(8,12,18,.55); color: #cbd5e1; text-decoration: none; cursor: pointer; }
+.corner button.active { border-color: #fbbf24; color: #fde68a; background: rgba(245,158,11,.22); }
+.input-choice { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.1); display: flex; flex-direction: column; gap: 8px; }
+.input-choice .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 3px; border-radius: 10px; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.1); }
+.input-choice .seg button { font: inherit; font-size: 12px; font-weight: 700; padding: 7px 8px; border: 0; border-radius: 8px; background: transparent; color: #94a3b8; cursor: pointer; }
+.input-choice .seg button.active { background: linear-gradient(180deg, #334155, #1e293b); color: #fde68a; }
+.kb-join-row { display: flex; gap: 6px; }
+.kb-join-row input { flex: 1; min-width: 0; font: inherit; font-size: 13px; padding: 7px 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,.16); background: rgba(0,0,0,.45); color: #fff; }
+.kb-join-row button { font: inherit; font-size: 13px; font-weight: 800; padding: 7px 12px; border: 0; border-radius: 9px; background: #22c55e; color: #052e16; cursor: pointer; white-space: nowrap; }
+.kb-join-row button.leave { background: rgba(239,68,68,.25); color: #fca5a5; border: 1px solid rgba(248,113,113,.35); }
+.open-rooms { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.1); font-size: 12px; }
+.open-rooms .or-head { color: #9fb0bf; margin-bottom: 5px; display: flex; justify-content: space-between; align-items: center; }
+.open-rooms .or-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 76px; overflow-y: auto; }
+.open-rooms .or-item { font: inherit; font-size: 12px; padding: 4px 9px; border-radius: 999px; border: 1px solid rgba(147,197,253,.3); background: rgba(30,58,138,.35); color: #dbeafe; cursor: pointer; }
+.open-rooms .or-item:hover { background: rgba(37,99,235,.55); }
+.kb-hud {
+  position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 16;
+  display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-radius: 999px;
+  background: rgba(8,12,18,.82); border: 1px solid rgba(251,191,36,.4); backdrop-filter: blur(8px);
+  font-size: 13px; font-weight: 700; color: #f8fafc; max-width: 92vw; white-space: nowrap;
+}
+.kb-hud .kb-keys { color: #94a3b8; font-weight: 600; }
+.kb-hud kbd { display: inline-block; padding: 1px 6px; border-radius: 5px; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.2); color: #fde68a; font-family: inherit; font-size: 12px; }
+.kb-hud .kb-prompt { color: #fde68a; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+.kb-hud button { font: inherit; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(248,113,113,.35); background: rgba(239,68,68,.2); color: #fca5a5; cursor: pointer; }
 .gl-error { position: fixed; inset: 40% 10% auto; text-align: center; background: #3f1d1d; padding: 16px; border-radius: 12px; }
 @media (max-width: 800px) {
   .lobby { flex-direction: column; align-items: stretch; justify-content: flex-end; }

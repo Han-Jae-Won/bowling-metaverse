@@ -88,3 +88,15 @@ test('뱀: 독에 맞으면 마비, 빨리 기면 몸이 줄고 조각을 남긴
   assert.ok(b.seg.length < 14, `줄었다 ${b.seg.length} (전 ${len})`);
   assert.ok(g.foods.some((f) => f.t === 'morsel'));
 });
+
+test('뱀: 시간 종료 시 대기 중인 grow도 최종 점수에 포함되고 조각 먹이는 상한을 넘지 않는다', () => {
+  const { g } = play(1);
+  const [a] = g.cards;
+  g.foods = [];
+  for (let i = 0; i < 80; i++) g.spawnFood({ x: 3, z: 3 }, 'morsel');
+  assert.ok(g.foods.filter((f) => f.t === 'morsel').length <= 60, 'morsel 상한 유지');
+  a.grow = 3;
+  const expected = a.seg.length + 3;
+  g.onTimeUp();
+  assert.equal(a.score, expected);
+});

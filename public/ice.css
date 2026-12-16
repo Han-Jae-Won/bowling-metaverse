@@ -1,0 +1,10 @@
+body.ice .lobby .kicker { color: #7dd3fc; }
+body.ice .feed {
+  position: fixed; left: 18px; top: 68px; display: flex; flex-direction: column; gap: 6px; pointer-events: none;
+}
+body.ice .feed div {
+  padding: 5px 12px; border-radius: 10px; background: rgba(8, 22, 36, 0.72);
+  border: 1px solid rgba(125, 211, 252, 0.25); font-size: 14px; font-weight: 700;
+}
+body.ice .feed i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+body.ice .labels .tag.dead { opacity: .4; text-decoration: line-through; }

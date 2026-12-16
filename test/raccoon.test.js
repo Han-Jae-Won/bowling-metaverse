@@ -169,5 +169,117 @@ test('서버: 없는 방, 잘못된 메시지', async (t) => {
   assert.equal((await c.next((m) => m.type === 'error')).code, 'no-room');
   c.ws.send('not json');
   assert.equal((await c.next((m) => m.type === 'error')).code, 'bad-json');
+  // 잘못된 URL 인코딩은 500이 아니라 400
+  const bad = await get(srv.httpPort, '/%E0%A4%A');
+  assert.equal(bad.status, 400);
   c.ws.close();
+});
+
+test('서버: 게임별 기본 닉네임과 방·요청 제한', async (t) => {
+  const srv = await start({ port: 0, httpsPort: 0, quiet: true });
+  t.after(() => srv.close());
+  const tv = client(srv.httpPort);
+  await tv.open();
+  tv.send({ type: 'hello', role: 'viewer', game: 'tank' });
+  const tw = await tv.next((m) => m.type === 'welcome');
+  assert.equal(tw.kind, 'tank');
+
+  const tp = client(srv.httpPort);
+  await tp.open();
+  tp.send({ type: 'hello', role: 'controller', room: tw.room });
+  const tpw = await tp.next((m) => m.type === 'welcome');
+  assert.equal(tpw.name, '탱크1');
+
+  // RoomManager 방 개수 제한·요청 빈도 제한 단위 확인
+  const { RoomManager } = require('../src/rooms');
+  const rm = new RoomManager({ maxRooms: 1, maxMsgPerSec: 2 });
+  const makeFakeWs = () => {
+    const handlers = {};
+    const sent = [];
+    return {
+      readyState: 1,
+      sent,
+      on: (ev, fn) => { handlers[ev] = fn; },
+      send: (s) => sent.push(JSON.parse(s)),
+      emit: (ev, arg) => handlers[ev] && handlers[ev](arg),
+      terminate: () => {},
+    };
+  };
+  const w1 = makeFakeWs(), w2 = makeFakeWs();
+  rm.connect(w1); rm.connect(w2);
+  w1.emit('message', JSON.stringify({ type: 'hello', role: 'viewer', room: 'AAAA' }));
+  w2.emit('message', JSON.stringify({ type: 'hello', role: 'viewer', room: 'BBBB' }));
+  assert.ok(w2.sent.some((m) => m.type === 'error' && m.code === 'too-many-rooms'));
+  // 요청 빈도 제한(초당 2개 초과)
+  w1.emit('message', JSON.stringify({ type: 'ping', t: 1 }));
+  w1.emit('message', JSON.stringify({ type: 'ping', t: 2 }));
+  assert.ok(w1.sent.some((m) => m.type === 'error' && m.code === 'rate-limit'));
+  rm.closeAll();
+
+  for (const c of [tv, tp]) c.ws.close();
+});
+
+test('너구리: 서로 밀어도 마당 경계와 장애물 안으로 들어가지 않는다', () => {
+  const ctx = make('raccoon', 0.5);
+  const { g } = ctx;
+  const W = require('../public/raccoon-world.js');
+  g.join('p1', '가'); g.join('p2', '나');
+  startPlay(ctx);
+  const [a, b] = g.cards;
+  a.x = W.BOUNDS.maxX - W.RULES.RADIUS; a.z = 0;
+  b.x = a.x - 0.1; b.z = 0;
+  ctx.run(50, 50);
+  assert.ok(a.x <= W.BOUNDS.maxX - W.RULES.RADIUS + 1e-6);
+  assert.ok(b.x <= W.BOUNDS.maxX - W.RULES.RADIUS + 1e-6);
+});
+
+test('공통: 자발적 게임 나가기는 플레이어를 제거하고, 모두 나가면 대기실로 돌아간다', () => {
+  const ctx = make('raccoon', 0.5);
+  const { g } = ctx;
+  g.join('p1', '가'); g.join('p2', '나');
+  startPlay(ctx);
+  // 단순 연결 끊김(voluntary=false)은 재접속을 위해 카드를 남긴다
+  g.leave('p1', false);
+  assert.equal(g.cards.length, 2);
+  assert.equal(g.cards[0].connected, false);
+  g.join('p1b', '가');
+  assert.equal(g.cards[0].connected, true);
+
+  // 자발적 나가기(voluntary=true)는 카드를 제거하고 남은 플레이어는 계속 진행
+  g.leave('p1b', true);
+  assert.equal(g.cards.length, 1);
+  assert.equal(g.phase, 'play');
+
+  // 마지막 플레이어까지 자발적 나가기 시 대기실로 복귀
+  g.leave('p2', true);
+  assert.equal(g.cards.length, 0);
+  assert.equal(g.phase, 'lobby');
+});
+
+test('서버: 컨트롤러가 leave 메시지로 방에서 나가면 left 응답을 받고 제거된다', async (t) => {
+  const srv = await start({ port: 0, httpsPort: 0, quiet: true });
+  t.after(() => srv.close());
+  const viewer = client(srv.httpPort);
+  await viewer.open();
+  viewer.send({ type: 'hello', role: 'viewer' });
+  const w = await viewer.next((m) => m.type === 'welcome');
+
+  const phone = client(srv.httpPort);
+  await phone.open();
+  phone.send({ type: 'hello', role: 'controller', room: w.room, name: '테스터' });
+  await phone.next((m) => m.type === 'welcome');
+
+  phone.send({ type: 'leave' });
+  const left = await phone.next((m) => m.type === 'left');
+  assert.equal(left.room, w.room);
+  const roomSummary = await viewer.next((m) => m.type === 'room' && m.players.length === 0);
+  assert.equal(roomSummary.players.length, 0);
+
+  // /api/rooms 게임별 방 목록 조회 검증
+  const allRooms = JSON.parse((await get(srv.httpPort, '/api/rooms')).body).rooms;
+  assert.ok(allRooms.some((r) => r.code === w.room && r.kind === 'raccoon'));
+  const filtered = JSON.parse((await get(srv.httpPort, '/api/rooms?game=alggagi')).body).rooms;
+  assert.equal(filtered.length, 0);
+
+  for (const c of [viewer, phone]) c.ws.close();
 });

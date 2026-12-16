@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>3D 윷놀이</title>
+  <link rel="stylesheet" href="raccoon.css" />
+  <link rel="stylesheet" href="yut.css" />
+</head>
+<body class="yut">
+  <canvas id="cv"></canvas>
+  <div id="labels" class="labels"></div>
+
+  <div id="lobby" class="lobby">
+    <div class="title">
+      <div class="kicker">전통 마당 멍석 3D 보드게임</div>
+      <h1>3D 윷놀이</h1>
+      <p>휴대폰 게임패드로 <b class="a">A</b> 윷 던지기·이동 확정, <b class="b">B</b>(또는 방향키)로 움직일 말을 골라요.<br />
+        말 3개를 먼저 완주시키면 승리! 윷·모가 나오거나 상대 말을 잡으면 한 번 더 던질 수 있어요. 혼자 시작하면 AI 도령과 대결!</p>
+      <ul class="foods"><li>🪵 A 윷 던지기·이동</li><li>🔄 B/방향키 말 선택</li><li>✨ 업기·잡기·지름길</li></ul>
+    </div>
+    <div class="join">
+      <img id="qr" alt="QR" />
+      <div>
+        <div class="muted">휴대폰으로 QR을 찍거나 방 코드 입력</div>
+        <div id="roomCode" class="code">····</div>
+        <a id="ctrlLink" class="link" target="_blank"></a>
+        <div id="lobbyPlayers" class="lp"></div>
+        <button id="startBtn" class="start">▶ 시작</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="hud" class="hud hidden">
+    <div id="timer" class="timer">5:00</div>
+    <div id="turnBadge" class="turn-badge"></div>
+    <ol id="board" class="board"></ol>
+    <div class="roomtag">방 <b id="roomTag"></b></div>
+  </div>
+  <div id="banner" class="banner hidden"></div>
+  <div id="count" class="count hidden"></div>
+  <div id="result" class="result hidden"></div>
+  <div class="corner">
+    <button id="soundBtn" title="소리">🔇</button>
+    <button id="newGame" title="대기실로">↺</button>
+    <a id="exitGame" href="/" title="게임 나가기">⌂</a>
+  </div>
+  <div id="glError" class="gl-error hidden">이 브라우저에서 3D(WebGL)를 쓸 수 없어요. 크롬이나 사파리 최신 버전으로 열어 주세요.</div>
+
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three.module.js", "three/addons/": "/vendor/jsm/" } }
+  </script>
+  <script src="net.js"></script>
+  <script src="yut-world.js"></script>
+  <script type="module" src="yut.js"></script>
+</body>
+</html>

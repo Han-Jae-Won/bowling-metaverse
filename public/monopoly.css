@@ -1,0 +1,8 @@
+body.monopoly .lobby .kicker { color: #fde047; }
+body.monopoly .turn-badge {
+  position: fixed; top: 76px; left: 50%; transform: translateX(-50%);
+  padding: 6px 18px; border-radius: 999px; font-weight: 800; font-size: 16px;
+  background: rgba(12, 20, 28, 0.8); border: 1px solid rgba(250, 204, 21, 0.45);
+  color: #fef08a; backdrop-filter: blur(6px); white-space: nowrap;
+}
+body.monopoly .turn-badge i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; }

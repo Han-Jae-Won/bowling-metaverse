@@ -14,9 +14,21 @@
     <h1>🎮 게임패드</h1>
     <label>방 코드 <input id="room" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="예: AB3K" /></label>
     <label>이름 <input id="name" maxlength="16" placeholder="플레이어" /></label>
+    <div class="mode-picker">
+      <span class="mode-label">조작 방식</span>
+      <div class="seg" role="radiogroup" aria-label="조작 방식">
+        <button type="button" class="seg-btn" data-mode="dpad">✚ 8방향</button>
+        <button type="button" class="seg-btn" data-mode="analog">◎ 360°</button>
+        <button type="button" class="seg-btn" data-mode="keyboard">⌨️ 키보드</button>
+      </div>
+    </div>
     <button id="joinBtn">참가하기</button>
     <p id="joinMsg" class="msg"></p>
-    <p class="hint">휴대폰을 가로로 눕혀 쥐면 더 편해요.</p>
+    <div id="roomListBox" class="room-list-box">
+      <div class="rl-head"><span>열린 게임방</span><button type="button" id="refreshRooms" class="mini">↻ 새로고침</button></div>
+      <div id="roomList" class="rl-items"><span class="rl-empty">불러오는 중…</span></div>
+    </div>
+    <p class="hint">휴대폰은 가로로 눕혀 쥐고, PC에서는 키보드(WASD/방향키 + J/Space + K)로 즐길 수 있어요.</p>
   </section>
 
   <!-- 2. 패드 -->
@@ -25,22 +37,36 @@
       <span class="who"><i id="myColor"></i><b id="nameLabel"></b> · 방 <b id="roomLabel"></b></span>
       <span id="score" class="score">0점</span>
       <span id="conn" class="dot">연결 중</span>
+      <button id="leaveBtn" class="leave-btn" title="게임 나가기">나가기</button>
     </header>
     <div id="prompt" class="prompt">연결 중…</div>
 
     <div class="controls">
-      <div id="dpad" class="dpad" aria-label="방향키">
+      <div id="dpad" class="dpad" aria-label="8방향 방향키">
         <div class="arrow up">▲</div><div class="arrow down">▼</div>
         <div class="arrow left">◀</div><div class="arrow right">▶</div>
         <div class="hub"></div>
       </div>
+      <div id="analog" class="analog hidden" aria-label="360도 아날로그 조이스틱">
+        <div class="ring"></div>
+        <div class="cross"></div>
+        <div id="knob" class="knob"></div>
+      </div>
+      <div id="kbPad" class="kb-pad hidden" aria-label="키보드 조작">
+        <div class="kb-grid">
+          <i></i><kbd data-dir="up">W / ↑</kbd><i></i>
+          <kbd data-dir="left">A / ←</kbd><kbd data-dir="down">S / ↓</kbd><kbd data-dir="right">D / →</kbd>
+        </div>
+        <div class="kb-note">이동: 방향키 / WASD · A: J / Space · B: K / Shift</div>
+      </div>
       <div class="center">
         <button id="startBtn" class="start hidden">▶ 시작</button>
+        <button id="modeBtn" class="mini" title="방향키 / 아날로그 전환">✚ 8방향</button>
         <button id="fullBtn" class="mini">⛶ 전체 화면</button>
       </div>
       <div class="buttons">
-        <button id="btnB" class="btn b" aria-label="B 뒤지기"><span>B</span><small>뒤지기</small></button>
-        <button id="btnA" class="btn a" aria-label="A 대시"><span>A</span><small>대시</small><i id="cool"></i></button>
+        <button id="btnB" class="btn b" aria-label="B"><span>B</span><small id="labelB">B</small><i id="coolB"></i></button>
+        <button id="btnA" class="btn a" aria-label="A"><span>A</span><small id="labelA">A</small><i id="coolA"></i></button>
       </div>
     </div>
   </section>

@@ -1,0 +1,8 @@
+body.othello .lobby .kicker { color: #6ee7b7; }
+body.othello .turn-badge {
+  position: fixed; top: 76px; left: 50%; transform: translateX(-50%);
+  padding: 6px 18px; border-radius: 999px; font-weight: 800; font-size: 16px;
+  background: rgba(10, 22, 16, 0.8); border: 1px solid rgba(110, 231, 183, 0.45);
+  color: #d1fae5; backdrop-filter: blur(6px); white-space: nowrap;
+}
+body.othello .turn-badge i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; border: 1px solid rgba(255,255,255,.4); }

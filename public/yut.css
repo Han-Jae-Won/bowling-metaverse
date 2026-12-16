@@ -1,0 +1,14 @@
+body.yut .lobby .kicker { color: #fcd34d; }
+body.yut .turn-badge {
+  position: fixed; top: 76px; left: 50%; transform: translateX(-50%);
+  padding: 6px 18px; border-radius: 999px; font-weight: 800; font-size: 16px;
+  background: rgba(24, 15, 10, 0.78); border: 1px solid rgba(251, 191, 36, 0.5);
+  color: #fef3c7; backdrop-filter: blur(6px); white-space: nowrap;
+}
+body.yut .turn-badge i {
+  display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px;
+}
+body.yut .roll-pill {
+  display: inline-block; margin-left: 8px; padding: 1px 10px; border-radius: 999px;
+  background: #f59e0b; color: #1a1206; font-weight: 900;
+}

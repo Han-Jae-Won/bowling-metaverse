@@ -1,20 +1,67 @@
-/* 첫 화면(게임 고르기) */
+/* 첫 화면(게임 고르기 + 게임별 방 목록 + 조작 방식 선택) */
 * { box-sizing: border-box; }
 html, body { margin: 0; min-height: 100%; }
 body {
   font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   color: #eef2f5; background: radial-gradient(120% 80% at 50% 0%, #1b2530 0%, #070a0e 70%) fixed;
 }
-.home { padding: 32px 22px; max-width: 620px; margin: auto; }
-.home h1 { font-size: 2.2em; margin: 0 0 6px; }
-.home p { color: #a9b6c2; line-height: 1.6; }
-.home h2 { font-size: .95em; color: #8a98a5; margin: 26px 0 6px; letter-spacing: .05em; }
-.card { display: block; padding: 20px; margin: 12px 0; border-radius: 18px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); color: #fff; text-decoration: none; font-size: 1.25em; font-weight: 700; transition: transform .15s, background .15s; }
-.card:hover { transform: translateY(-2px); background: rgba(255,255,255,.08); }
-.card small { display: block; font-size: .68em; font-weight: 400; color: #a9b6c2; margin-top: 6px; }
-.card.feature { background: linear-gradient(135deg, rgba(34,52,30,.9), rgba(70,48,20,.9)); border-color: rgba(245,158,11,.5); font-size: 1.4em; }
-.card.feature.tank { background: linear-gradient(135deg, rgba(92,58,28,.92), rgba(40,46,54,.92)); border-color: rgba(251,146,60,.55); }
-.card.feature.snake { background: linear-gradient(135deg, rgba(30,60,34,.92), rgba(54,48,30,.92)); border-color: rgba(134,239,172,.5); }
+.home { padding: 28px 20px 60px; max-width: 760px; margin: auto; }
+.home h1 { font-size: 2.1em; margin: 0 0 6px; }
+.home > p { color: #a9b6c2; line-height: 1.6; margin-top: 0; }
+.home h2 { font-size: .95em; color: #8a98a5; margin: 26px 0 10px; letter-spacing: .05em; display: flex; justify-content: space-between; align-items: center; }
+
+.mode-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 12px 16px; border-radius: 16px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1);
+  margin: 14px 0 8px;
+}
+.mode-bar span { font-size: .92em; font-weight: 700; color: #cbd5e1; }
+.mode-seg { display: flex; gap: 6px; background: rgba(0,0,0,.35); padding: 4px; border-radius: 12px; border: 1px solid rgba(255,255,255,.08); }
+.mode-seg button { font: inherit; font-size: .88em; font-weight: 700; padding: 7px 14px; border: 0; border-radius: 9px; background: transparent; color: #94a3b8; cursor: pointer; }
+.mode-seg button.active { background: linear-gradient(180deg, #f59e0b, #d97706); color: #1a1206; }
+
+.game-item {
+  margin: 12px 0; border-radius: 18px; border: 1px solid rgba(255,255,255,.1);
+  overflow: hidden; background: rgba(255,255,255,.04);
+}
+.card {
+  display: block; padding: 18px 20px; color: #fff; text-decoration: none;
+  font-size: 1.25em; font-weight: 700; transition: filter .15s;
+}
+.card:hover { filter: brightness(1.08); }
+.card small { display: block; font-size: .68em; font-weight: 400; color: #d1dae2; margin-top: 5px; line-height: 1.45; }
+.card.feature { background: linear-gradient(135deg, rgba(34,52,30,.92), rgba(70,48,20,.92)); }
+.card.feature.tank { background: linear-gradient(135deg, rgba(92,58,28,.92), rgba(40,46,54,.92)); }
+.card.feature.snake { background: linear-gradient(135deg, rgba(30,60,34,.92), rgba(54,48,30,.92)); }
+.card.feature.alggagi { background: linear-gradient(135deg, rgba(112,72,34,.92), rgba(46,30,18,.94)); }
+.card.feature.yut { background: linear-gradient(135deg, rgba(120,42,32,.92), rgba(84,58,24,.92)); }
+.card.feature.ice { background: linear-gradient(135deg, rgba(14,74,110,.92), rgba(18,40,76,.94)); }
+.card.feature.treasure { background: linear-gradient(135deg, rgba(92,40,18,.92), rgba(38,20,28,.94)); }
+.card.feature.monopoly { background: linear-gradient(135deg, rgba(22,78,56,.92), rgba(20,44,62,.94)); }
+.card.feature.tower { background: linear-gradient(135deg, rgba(34,76,48,.92), rgba(62,52,24,.92)); }
+.card.feature.othello { background: linear-gradient(135deg, rgba(20,83,45,.92), rgba(15,32,28,.94)); }
+.card.feature.catan { background: linear-gradient(135deg, rgba(16,74,98,.92), rgba(92,68,24,.92)); }
+.card.feature.blokus { background: linear-gradient(135deg, rgba(64,34,110,.92), rgba(28,36,68,.94)); }
+.card.feature.bomber { background: linear-gradient(135deg, rgba(124,45,18,.92), rgba(30,36,48,.94)); }
 .card .new { font-size: .5em; vertical-align: middle; background: #f59e0b; color: #1a1206; padding: 2px 8px; border-radius: 999px; margin-left: 6px; font-weight: 800; }
-.games { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.games .card { margin: 0; }
+.card .new-room { float: right; font-size: .62em; padding: 5px 11px; border-radius: 999px; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.22); color: #fde68a; }
+
+.rooms-strip {
+  padding: 9px 16px; background: rgba(8,12,18,.68); border-top: 1px solid rgba(255,255,255,.08);
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px;
+}
+.rooms-strip .empty { color: #64748b; font-size: 12px; }
+.room-chip {
+  display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: 999px;
+  background: rgba(30,41,59,.85); border: 1px solid rgba(148,163,184,.28); color: #e2e8f0;
+}
+.room-chip b { color: #fbbf24; letter-spacing: .06em; }
+.room-chip a {
+  text-decoration: none; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+  background: rgba(56,189,248,.22); color: #bae6fd; border: 1px solid rgba(56,189,248,.35);
+}
+.room-chip a.pad { background: rgba(34,197,94,.22); color: #bbf7d0; border-color: rgba(34,197,94,.35); }
+.room-chip a:hover { filter: brightness(1.2); }
+
+.pad-card { display: block; padding: 18px 20px; border-radius: 18px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); color: #fff; text-decoration: none; font-size: 1.18em; font-weight: 700; }
+.pad-card small { display: block; font-size: .72em; font-weight: 400; color: #a9b6c2; margin-top: 5px; }

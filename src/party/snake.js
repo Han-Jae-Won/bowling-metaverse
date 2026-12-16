@@ -12,6 +12,7 @@ const W = require('../../public/snake-world.js');
 
 const R = W.RULES;
 const SPRINT_PRESS_MS = 1200;
+const MAX_MORSELS = 60;
 const FOOD_TYPES = Object.keys(W.FOODS).filter((k) => W.FOODS[k].w > 0);
 
 class SnakeGame extends PartyGame {
@@ -19,6 +20,7 @@ class SnakeGame extends PartyGame {
   static get title() { return '뱀 대결'; }
   static get tickMs() { return 50; }
   static get buttons() { return { A: '빨리', B: '독' }; }
+  static get defaultName() { return '뱀'; }
 
   resetCard(c) {
     c.in = { x: 0, y: 0 };
@@ -76,6 +78,13 @@ class SnakeGame extends PartyGame {
       const total = FOOD_TYPES.reduce((s, k) => s + W.FOODS[k].w, 0);
       let r = this.random() * total;
       type = FOOD_TYPES.find((k) => (r -= W.FOODS[k].w) < 0) || 'egg';
+    }
+    if (type === 'morsel') {
+      let morsels = 0, oldest = -1;
+      for (let i = 0; i < this.foods.length; i++) {
+        if (this.foods[i].t === 'morsel') { if (oldest < 0) oldest = i; morsels++; }
+      }
+      if (morsels >= MAX_MORSELS && oldest >= 0) this.foods.splice(oldest, 1);
     }
     let p = at;
     if (!p || W.hitsWall(p.x, p.z, 0.3)) p = W.freeSpot(this.random, 0.8);
@@ -221,7 +230,7 @@ class SnakeGame extends PartyGame {
   }
 
   onTimeUp() {
-    for (const c of this.cards) c.score = c.alive ? c.seg.length : 0;
+    for (const c of this.cards) c.score = c.alive ? c.seg.length + c.grow : 0;
     const best = this.ranked()[0];
     this.finish(best ? `🏆 ${best.name} ${best.score}마디` : '');
   }

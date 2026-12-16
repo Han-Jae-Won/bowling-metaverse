@@ -29,6 +29,7 @@ class PartyGame {
   }
 
   static get minPlayers() { return 1; }
+  static get defaultName() { return '플레이어'; }
 
   // ---------- 참가 ----------
   join(clientId, name) {
@@ -46,14 +47,24 @@ class PartyGame {
     return card;
   }
 
-  leave(clientId) {
+  leave(clientId, voluntary = false) {
     const idx = this.cards.findIndex((c) => c.clientId === clientId);
     if (idx < 0) return;
     const card = this.cards[idx];
     card.connected = false;
     card.clientId = null;
-    if (this.phase === 'lobby') this.cards.splice(idx, 1);
-    else this.onLeave(card);
+    if (this.phase === 'lobby') {
+      this.cards.splice(idx, 1);
+    } else if (voluntary && (this.phase === 'play' || this.phase === 'countdown')) {
+      this.onLeave(card);
+      this.cards.splice(idx, 1);
+      if (this.active.length === 0) {
+        this.newGame();
+        return;
+      }
+    } else {
+      this.onLeave(card);
+    }
     this.dirty = true;
   }
 

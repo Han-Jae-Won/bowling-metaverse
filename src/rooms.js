@@ -9,9 +9,11 @@
  *   { type:'button', b:'A'|'B' }             컨트롤러: 버튼
  *   { type:'start' }                         시작(뷰어나 컨트롤러 누구나)
  *   { type:'newGame' }                       뷰어: 대기실로
+ *   { type:'leave' }                         방에서 나가기(뷰어나 컨트롤러)
  *   { type:'ping', t }
  * 서버 → 클라이언트
  *   { type:'welcome', id, role, room, kind, name, game }
+ *   { type:'left', room }                    방 나가기 완료 응답
  *   { type:'room', room, players:[{id,name}], viewers }
  *   { type:'game', game }                    게임 상태(진행 중엔 50ms마다)
  *   { type:'fx', fx, ... }                   순간 효과(먹기, 개 짖음, 잡힘 등)
@@ -24,6 +26,8 @@ const { PARTY } = require('./party');
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // 헷갈리는 글자(0,O,1,I,L) 제외
 const CODE_RE = /^[A-Z0-9]{4}$/;
 const MAX_PLAYERS = 12;
+const MAX_ROOMS = 200;
+const MAX_MSG_PER_SEC = 100;
 const DEFAULT_KIND = 'raccoon';
 const KINDS = Object.keys(PARTY);
 const TICK_MS = 100;
@@ -81,6 +85,16 @@ class Client {
     this.room = null;
     this.name = null;
     this.alive = true;
+    this.rateWin = 0;
+    this.rateCount = 0;
+    this.rateWarned = false;
+  }
+  allowMsg(limit) {
+    const sec = Math.floor(Date.now() / 1000);
+    if (sec !== this.rateWin) { this.rateWin = sec; this.rateCount = 0; this.rateWarned = false; }
+    if (++this.rateCount <= limit) return true;
+    if (!this.rateWarned) { this.rateWarned = true; this.error('rate-limit', '요청이 너무 빨라요'); }
+    return false;
   }
   sendRaw(str) { if (this.ws.readyState === 1) this.ws.send(str); }
   send(msg) { this.sendRaw(JSON.stringify(msg)); }
@@ -115,8 +129,10 @@ class RoomManager {
   connect(ws) {
     const client = new Client(ws, `p${this.nextId++}`);
     this.clients.add(client);
+    const limit = this.opts.maxMsgPerSec || MAX_MSG_PER_SEC;
     ws.on('pong', () => { client.alive = true; });
     ws.on('message', (raw) => {
+      if (!client.allowMsg(limit)) return;
       let msg;
       try { msg = JSON.parse(raw.toString()); } catch { return client.error('bad-json', 'JSON 형식이 아니에요'); }
       if (!msg || typeof msg.type !== 'string') return client.error('bad-msg', 'type이 없어요');
@@ -144,6 +160,8 @@ class RoomManager {
         if (client.role !== 'viewer') return client.error('bad-role', '게임 화면에서만 할 수 있어요');
         game.newGame();
         return room.broadcastGame();
+      case 'leave':
+        return this.leave(client, { voluntary: true });
       case 'pad':
       case 'button':
         if (client.role !== 'controller') return client.error('bad-role', '컨트롤러만 보낼 수 있어요');
@@ -168,13 +186,17 @@ class RoomManager {
       if (existing && msg.game && existing.kind !== kind) {
         return client.error('wrong-game', `방 ${code}은 다른 게임(${existing.kind}) 방이에요`, { kind: existing.kind });
       }
+      if (!existing && this.rooms.size >= (this.opts.maxRooms || MAX_ROOMS)) {
+        return client.error('too-many-rooms', '방이 너무 많아요. 잠시 후 다시 시도해 주세요.');
+      }
       room = existing || this.getOrCreate(code, kind);
       room.viewers.add(client);
     } else {
       room = this.rooms.get(code);
       if (!room) return client.error('no-room', `방 ${code || '(없음)'}을 찾을 수 없어요. 게임 화면을 먼저 열어 주세요.`);
       if (room.players.size >= MAX_PLAYERS) return client.error('room-full', `방이 꽉 찼어요 (최대 ${MAX_PLAYERS}명)`);
-      client.name = uniqueName(room, cleanName(msg.name, `너구리${room.players.size + 1}`));
+      const prefix = room.game.constructor.defaultName || '플레이어';
+      client.name = uniqueName(room, cleanName(msg.name, `${prefix}${room.players.size + 1}`));
       room.players.set(client.id, client);
       room.game.join(client.id, client.name);
     }
@@ -185,15 +207,18 @@ class RoomManager {
     room.broadcastGame();
   }
 
-  leave(client) {
-    this.clients.delete(client);
+  leave(client, { voluntary = false } = {}) {
+    if (!voluntary) this.clients.delete(client);
     const room = client.room;
     if (!room) return;
+    const code = room.code;
     room.players.delete(client.id);
     room.viewers.delete(client);
-    if (client.role === 'controller') room.game.leave(client.id);
+    if (client.role === 'controller') room.game.leave(client.id, voluntary);
     client.room = null;
-    if (room.empty) { room.close(); this.rooms.delete(room.code); }
+    client.role = null;
+    if (voluntary) client.send({ type: 'left', room: code });
+    if (room.empty) { room.close(); this.rooms.delete(code); }
     else { room.broadcast(room.summary()); room.broadcastGame(); }
   }
 
@@ -208,6 +233,24 @@ class RoomManager {
   closeAll() {
     for (const r of this.rooms.values()) r.close();
     for (const c of this.clients) c.ws.terminate();
+  }
+
+  listRooms(kind = null) {
+    const out = [];
+    for (const r of this.rooms.values()) {
+      if (kind && r.kind !== kind) continue;
+      out.push({
+        code: r.code,
+        kind: r.kind,
+        title: r.game.constructor.title,
+        phase: r.game.phase,
+        players: r.players.size,
+        maxPlayers: MAX_PLAYERS,
+        viewers: r.viewers.size,
+        names: [...r.players.values()].map((c) => c.name),
+      });
+    }
+    return out;
   }
 }
 

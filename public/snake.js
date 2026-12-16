@@ -5,41 +5,22 @@
  * 그래픽: 새벽 낮은 햇빛, 이끼 낀 돌바닥과 돌담, 부러진 기둥, 가운데 분수(물결), 떨어진 잎, 햇빛 속 먼지.
  */
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createSound } from './sound.js';
+import {
+  COLORS, $, isLowQuality, makeRnd, esc, shadowed,
+  createRenderer, createComposer, makeCanvasTex, speckle, blotches, lumpy, createViewerSession,
+} from './viewer-common.js';
 
 const W = window.SnakeWorld;
 const R = W.RULES;
-const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-const isMobile = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 600;
-const LOW = isMobile || params.get('q') === 'low';
-const COLORS = ['#f97316', '#22d3ee', '#a3e635', '#f472b6', '#facc15', '#818cf8', '#34d399', '#fb7185', '#e879f9', '#38bdf8', '#fbbf24', '#4ade80'];
-
-let seed = 5;
-const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const LOW = isLowQuality(params);
+const rnd = makeRnd(5);
 
 // ======================= 렌더러, 장면 =======================
-const canvas = $('cv');
-let renderer;
-try {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: !LOW, powerPreference: 'high-performance' });
-} catch (e) {
-  $('glError').classList.remove('hidden');
-  throw e;
-}
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, LOW ? 1 : 1.75));
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: 1.0 });
 
 const scene = new THREE.Scene();
 const HAZE = new THREE.Color(0x9fb3a6);
@@ -80,47 +61,7 @@ scene.add(new THREE.HemisphereLight(0xc4d8ff, 0x3d3324, 0.9));
 }
 
 // ======================= 텍스처 도우미 =======================
-function canvasTex(w, h, draw, { repeat, srgb = true } = {}) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  draw(c.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(c);
-  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  if (repeat) t.repeat.set(repeat[0], repeat[1]);
-  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  return t;
-}
-function speckle(g, w, h, n, colors, size = [1, 3], alpha = 1) {
-  g.globalAlpha = alpha;
-  for (let i = 0; i < n; i++) {
-    g.fillStyle = colors[(Math.random() * colors.length) | 0];
-    const s = size[0] + Math.random() * (size[1] - size[0]);
-    g.fillRect(Math.random() * w, Math.random() * h, s, s);
-  }
-  g.globalAlpha = 1;
-}
-function blotches(g, w, h, n, color, r = [10, 40], alpha = 0.25) {
-  for (let i = 0; i < n; i++) {
-    const x = Math.random() * w, y = Math.random() * h, rr = r[0] + Math.random() * (r[1] - r[0]);
-    const gr = g.createRadialGradient(x, y, 0, x, y, rr);
-    gr.addColorStop(0, color.replace('A', alpha)); gr.addColorStop(1, color.replace('A', 0));
-    g.fillStyle = gr; g.fillRect(x - rr, y - rr, rr * 2, rr * 2);
-  }
-}
-function lumpy(geo, amt, freq = 2.3, s = 0) {
-  geo.deleteAttribute('normal'); geo.deleteAttribute('uv');
-  geo = mergeVertices(geo);
-  const p = geo.attributes.position, v = new THREE.Vector3();
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i);
-    const n = Math.sin(v.x * freq + s) * Math.cos(v.y * freq * 1.3 + s * 2) * Math.sin(v.z * freq * 0.9 + s * 3) + 0.5 * Math.sin(v.x * freq * 2.7 + v.z * 3.1 + s);
-    v.multiplyScalar(1 + n * amt);
-    p.setXYZ(i, v.x, v.y, v.z);
-  }
-  geo.computeVertexNormals();
-  return geo;
-}
-function shadowed(m, cast = true, recv = true) { m.castShadow = cast; m.receiveShadow = recv; return m; }
+const canvasTex = makeCanvasTex(renderer, true);
 
 
 // ======================= 땅: 이끼 낀 판석 =======================
@@ -684,49 +625,25 @@ function sync(g) {
     Object.assign(o, { sx: v.x, sz: v.z, vx: v.vx, vz: v.vz });
   }
   for (const [id, o] of venoms) if (!vs.has(id)) { scene.remove(o.m); venoms.delete(id); }
-  ui();
+  session.renderUI(g);
 }
 
-// ======================= 네트워크 =======================
-const net = new Net({
-  role: 'viewer', game: 'snake',
-  room: (params.get('room') || '').toUpperCase(),
-  onStatus: () => {},
-  onMessage: (m) => {
-    if (m.type === 'welcome') {
-      $('roomCode').textContent = m.room; $('roomTag').textContent = m.room;
-      const u = new URL(location.href); u.searchParams.set('room', m.room); history.replaceState(null, '', u);
-      $('qr').src = `/qr.svg?room=${m.room}`;
-      fetch(`/api/controller-url?room=${m.room}`).then((r) => r.json()).then(({ url }) => { $('ctrlLink').href = url; $('ctrlLink').textContent = url; }).catch(() => {});
-      if (m.game) sync(m.game);
-    } else if (m.type === 'game') sync(m.game);
-    else if (m.type === 'fx') onFx(m);
-    else if (m.type === 'error') {
-      if (m.code === 'wrong-game' && m.kind) location.replace(`${m.kind}.html?room=${net.room}`);
-      else banner(esc(m.message));
-    }
-  },
-});
-net.connect();
-
-// ======================= 효과, 소리 =======================
+// ======================= 네트워크, 효과, 소리, 화면 UI =======================
 const sound = createSound('snake', $('soundBtn'));
 const sfx = (name, x) => sound.sfx(name, x == null ? {} : { pan: x / 18 });
-const pops = [];
-function popAt(x, y, z, html, cls = '') {
-  const el = document.createElement('div');
-  el.className = `pop ${cls}`; el.innerHTML = html;
-  $('labels').appendChild(el);
-  const p = { el, v: new THREE.Vector3(x, y, z) };
-  pops.push(p);
-  setTimeout(() => { el.remove(); pops.splice(pops.indexOf(p), 1); }, 1100);
-}
-const feed = document.createElement('div'); feed.className = 'feed'; document.body.appendChild(feed);
-function feedLine(html) {
-  const d = document.createElement('div'); d.innerHTML = html; feed.appendChild(d);
-  setTimeout(() => d.remove(), 4000);
-  while (feed.children.length > 5) feed.firstChild.remove();
-}
+const session = createViewerSession({
+  gameKind: 'snake',
+  params,
+  colorOf,
+  sound,
+  sfx,
+  onSync: sync,
+  onFx,
+  formatResult: (p) => `${p.score}마디 · 최고 ${p.best || 0} · 잡은 뱀 ${p.kills || 0}`,
+  musicLevels: [0.24, 0.34],
+  hasFeed: true,
+});
+const { net, popAt, feedLine } = session;
 function onFx(m) {
   const sn = m.player && snakes.get(m.player);
   if (m.fx === 'eat') {
@@ -759,51 +676,15 @@ function onFx(m) {
   }
 }
 
-// ======================= 화면 UI =======================
-function ui() {
-  const g = game;
-  const lobby = g.phase === 'lobby';
-  $('lobby').classList.toggle('hidden', !lobby);
-  $('hud').classList.toggle('hidden', lobby);
-  feed.classList.toggle('hidden', lobby);
-  const conn = g.players.filter((p) => p.connected);
-  $('lobbyPlayers').innerHTML = conn.length
-    ? conn.map((p) => `<span><i style="background:${colorOf.get(p.id) || '#888'}"></i>${esc(p.name)}</span>`).join('')
-    : '<span>아직 아무도 없어요</span>';
-  $('startBtn').disabled = !conn.length;
-  const ranked = g.players.slice().sort((a, b) => a.place - b.place);
-  $('board').innerHTML = ranked.map((p) => `<li style="${p.connected ? '' : 'opacity:.4'}"><i style="background:${colorOf.get(p.id || p.name) || '#888'}"></i><span>${esc(p.name)}</span><b>${p.score}</b></li>`).join('');
-  if (g.phase === 'result') {
-    $('result').classList.remove('hidden');
-    $('result').innerHTML = `<h2>🏆 ${esc(ranked[0] ? ranked[0].name : '')}</h2><ol>${ranked.map((p) => `<li>${esc(p.name)} <b>${p.score}마디 · 최고 ${p.best || 0} · 잡은 뱀 ${p.kills || 0}</b></li>`).join('')}</ol><button class="start" id="again">▶ 한 판 더</button>`;
-    $('again').onclick = () => net.send({ type: 'start' });
-  } else $('result').classList.add('hidden');
-}
-$('startBtn').addEventListener('click', () => net.send({ type: 'start' }));
-$('newGame').addEventListener('click', () => { if (!game || game.phase !== 'play' || confirm('대기실로 돌아갈까요?')) net.send({ type: 'newGame' }); });
-let bannerT = null;
-function banner(html, ms = 2200) {
-  $('banner').innerHTML = html; $('banner').classList.remove('hidden');
-  clearTimeout(bannerT); bannerT = setTimeout(() => $('banner').classList.add('hidden'), ms);
-}
-function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-
 // ======================= 후처리 =======================
-const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
-composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.45, 0.5, 0.9));
-composer.addPass(new OutputPass());
-function resize() {
-  const w = innerWidth, h = innerHeight;
-  renderer.setSize(w, h, false);
-  composer.setSize(w, h);
-  camera.aspect = w / h;
-  camera.fov = camera.aspect < 1 ? 60 : 38;
-  camera.updateProjectionMatrix();
-  pointScale.value = h * renderer.getPixelRatio() / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
-}
-addEventListener('resize', resize);
-resize();
+const { composer } = createComposer({
+  renderer, scene, camera,
+  bloom: [0.45, 0.5, 0.9],
+  fov: [60, 38],
+  onResize: (_w, h) => {
+    pointScale.value = h * renderer.getPixelRatio() / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+  },
+});
 
 // ======================= 카메라 =======================
 const camTarget = new THREE.Vector3(0, 0, 0.8), camPos = new THREE.Vector3(0, 24, 22);
@@ -834,7 +715,6 @@ function updateCamera(dt, t) {
 // ======================= 루프 =======================
 const clock = new THREE.Timer();
 const tmpV = new THREE.Vector3();
-let lastPhase = null, lastCount = 0;
 
 /** 대기실: 서버에 몸이 없으니 나란히 S자로 놓은 뱀 */
 function lobbyPts(i, n, t) {
@@ -887,7 +767,6 @@ function loop() {
   if (water) { water.material.roughness = 0.06 + Math.sin(t * 2) * 0.03; }
   motes(t);
   fire.update(dt); smoke.update(dt);
-  sound.music(game && game.phase === 'play' ? 0.24 : 0.34);
 
   updateCamera(dt, t);
 
@@ -898,25 +777,8 @@ function loop() {
     sn.label.style.display = vis && tmpV.z < 1 ? '' : 'none';
     if (vis) { sn.label.style.left = `${(tmpV.x * 0.5 + 0.5) * w}px`; sn.label.style.top = `${(-tmpV.y * 0.5 + 0.5) * h}px`; }
   }
-  for (const p of pops) { tmpV.copy(p.v).project(camera); p.el.style.left = `${(tmpV.x * 0.5 + 0.5) * w}px`; p.el.style.top = `${(-tmpV.y * 0.5 + 0.5) * h}px`; }
-  if (game) {
-    const sNow = net.serverNow();
-    if (game.endsAt && game.phase === 'play') {
-      const s = Math.max(0, Math.ceil((game.endsAt - sNow) / 1000));
-      const txt = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-      if ($('timer').textContent !== txt) { $('timer').textContent = txt; $('timer').classList.toggle('low', s <= 10); }
-    }
-    const cd = game.phase === 'countdown' ? Math.max(1, Math.ceil((game.countdownTo - sNow) / 1000)) : 0;
-    $('count').classList.toggle('hidden', !cd);
-    if (cd && $('count').textContent !== String(cd)) $('count').textContent = cd;
-    if (cd && cd !== lastCount) sfx('tick');
-    lastCount = cd;
-    if (game.phase !== lastPhase) {
-      if (game.phase === 'play' && lastPhase === 'countdown') sfx('go');
-      if (game.phase === 'result' && lastPhase === 'play') sfx('end');
-      lastPhase = game.phase;
-    }
-  }
+  session.projectPops(camera, w, h);
+  session.tickHUD(game);
   composer.render(dt);
   requestAnimationFrame(loop);
 }

@@ -71,6 +71,10 @@ function controllerUrl(req, room) {
   return `${proto}://${host}${q}`;
 }
 
+function safeDecode(s) {
+  try { return decodeURIComponent(s); } catch { return null; }
+}
+
 async function handleHttp(req, res, rooms) {
   const url = new URL(req.url, 'http://x');
 
@@ -90,11 +94,19 @@ async function handleHttp(req, res, rooms) {
     return res.end(JSON.stringify({ url: controllerUrl(req, room) }));
   }
 
+  if (url.pathname === '/api/rooms') {
+    const kind = url.searchParams.get('game') || null;
+    res.writeHead(200, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify({ rooms: rooms.listRooms(kind) }));
+  }
+
   if (url.pathname === '/healthz') { res.writeHead(200); return res.end('ok'); }
 
   // three.js 부가 기능(후처리 효과 등): /vendor/jsm/... → node_modules/three/examples/jsm/...
   if (url.pathname.startsWith('/vendor/jsm/')) {
-    const file = path.normalize(path.join(THREE_JSM, decodeURIComponent(url.pathname.slice('/vendor/jsm/'.length))));
+    const sub = safeDecode(url.pathname.slice('/vendor/jsm/'.length));
+    if (sub === null) { res.writeHead(400); return res.end('bad request'); }
+    const file = path.normalize(path.join(THREE_JSM, sub));
     if (!file.startsWith(THREE_JSM + path.sep) || !file.endsWith('.js')) { res.writeHead(403); return res.end(); }
     return fs.readFile(file, (err, data) => {
       if (err) { res.writeHead(404); return res.end('not found'); }
@@ -111,7 +123,8 @@ async function handleHttp(req, res, rooms) {
     });
   }
 
-  let rel = decodeURIComponent(url.pathname);
+  let rel = safeDecode(url.pathname);
+  if (rel === null) { res.writeHead(400); return res.end('bad request'); }
   if (rel === '/') rel = '/index.html';
   const file = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!file.startsWith(PUBLIC_DIR + path.sep)) { res.writeHead(403); return res.end(); }
@@ -179,8 +192,8 @@ async function start({ port = PORT, httpsPort = HTTPS_PORT, quiet = false } = {}
 
   if (!quiet) {
     const ips = lanAddresses();
-    console.log('\n🦝 너구리 야식 대작전 서버 실행 중');
-    console.log(`  게임 화면(PC):   http://localhost:${httpServer.address().port}/raccoon.html`);
+    console.log('\n🎮 모션 메타버스 서버 실행 중');
+    console.log(`  게임 화면(PC):   http://localhost:${httpServer.address().port}/`);
     if (httpsServer) {
       for (const ip of ips) console.log(`  휴대폰/LAN:      https://${ip}:${httpsServer.address().port}/`);
       console.log('  (휴대폰에서 "안전하지 않음" 경고가 나오면 고급 → 계속 진행을 눌러 주세요)');

@@ -1,0 +1,10 @@
+body.bomber .lobby .kicker { color: #fb923c; }
+body.bomber .feed {
+  position: fixed; left: 18px; top: 68px; display: flex; flex-direction: column; gap: 6px; pointer-events: none;
+}
+body.bomber .feed div {
+  padding: 5px 12px; border-radius: 10px; background: rgba(24, 14, 10, 0.78);
+  border: 1px solid rgba(251, 146, 60, 0.3); font-size: 14px; font-weight: 700;
+}
+body.bomber .feed i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+body.bomber .labels .tag.dead { opacity: .4; text-decoration: line-through; }

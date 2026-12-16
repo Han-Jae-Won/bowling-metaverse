@@ -161,6 +161,22 @@ export function createSound(game, button) {
     stun: (o) => { const t = T(); for (let i = 0; i < 5; i++) tone('sine', 900 - i * 120, 700 - i * 120, 0.1, 0.1, o, t + i * 0.08); },
     die: (o) => { const t = T(); noise(0.5, 0.35, { type: 'lowpass', f0: 1200, f1: 120 }, { ...o, wet: 0.4 }, t); tone('sawtooth', 300, 60, 0.6, 0.15, { ...o, lp: 900 }, t); },
     spawn: (o) => { noise(0.6, 0.2, { type: 'bandpass', f0: 300, f1: 2400, q: 2 }, o); tone('sine', 220, 660, 0.6, 0.1, o); },
+    // 보드게임 (알까기 · 윷놀이 · 빙산)
+    flick: (o) => { const t = T(); noise(0.06, 0.32, { type: 'bandpass', f0: 1600, f1: 3200, q: 1.5 }, o, t); tone('triangle', 520, 920, 0.08, 0.18, o, t); },
+    clack: (o) => { const t = T(); tone('triangle', 1400, 680, 0.055, 0.36, o, t); noise(0.04, 0.45, { type: 'bandpass', f0: 2600, q: 2.2 }, o, t); },
+    fall: (o) => { const t = T(); tone('sine', 420, 110, 0.35, 0.24, o, t); noise(0.18, 0.18, { type: 'lowpass', f0: 700, f1: 150 }, o, t + 0.18); },
+    yutToss: (o) => {
+      const t = T();
+      noise(0.12, 0.18, { type: 'bandpass', f0: 800, f1: 2000, q: 1 }, o, t);
+      for (const dt of [0.42, 0.51, 0.59, 0.68, 0.78]) {
+        const f = 520 + Math.random() * 480;
+        tone('triangle', f, f * 0.72, 0.06, 0.24, o, t + dt);
+        noise(0.035, 0.28, { type: 'bandpass', f0: 1800 + Math.random() * 1200, q: 2.5 }, o, t + dt);
+      }
+    },
+    iceCrack: (o) => { const t = T(); for (let i = 0; i < 4; i++) noise(0.04, 0.32, { type: 'highpass', f0: 3200 + i * 700 }, o, t + i * 0.035); tone('triangle', 2200, 1200, 0.09, 0.12, o, t); },
+    splash: (o) => { const t = T(); noise(0.45, 0.48, { type: 'bandpass', f0: 1600, f1: 350, q: 0.9 }, { ...o, wet: 0.35 }, t); tone('sine', 340, 120, 0.22, 0.22, o, t); },
+    jump: (o) => { tone('sine', 360, 780, 0.16, 0.2, o); noise(0.08, 0.1, { type: 'bandpass', f0: 1200, f1: 2400, q: 1.5 }, o); },
   };
   function sfx(name, o = {}) {
     if (!ctx || !on || ctx.state !== 'running' || !SFX[name]) return;
@@ -231,35 +247,64 @@ export function createSound(game, button) {
       snare: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1],
       hat: [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1],
     },
+    alggagi: {
+      bpm: 84,
+      bass: ['D3', 0, 0, 0, 'A2', 0, 0, 0, 'G2', 0, 0, 0, 'A2', 0, 0, 0, 'D3', 0, 0, 0, 'E3', 0, 0, 0, 'A2', 0, 0, 0, 'D3', 0, 0, 0],
+      lead: ['D5', 0, 0, 'E5', 'A4', 0, 0, 0, 'G4', 0, 'A4', 0, 'D5', 0, 0, 0, 'E5', 0, 'D5', 0, 'A4', 0, 'G4', 0, 'E4', 0, 0, 'A4', 'D5', 0, 0, 0],
+      hat: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+    },
+    yut: {
+      bpm: 108,
+      bass: ['G2', 0, 0, 'D2', 0, 0, 'G2', 0, 'A2', 0, 0, 'D2', 0, 0, 'G2', 0, 'C3', 0, 0, 'G2', 0, 0, 'D2', 0, 'G2', 0, 'A2', 0, 'D2', 0, 0, 0],
+      lead: ['G4', 0, 'A4', 'B4', 0, 'D5', 'E5', 0, 'D5', 0, 'B4', 0, 'A4', 0, 0, 0, 'E5', 0, 'D5', 'B4', 0, 'A4', 'G4', 0, 'A4', 0, 'B4', 0, 'G4', 0, 0, 0],
+      kick: [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 0, 0],
+      hat: [0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1],
+    },
+    ice: {
+      bpm: 106,
+      bass: ['C3', 0, 0, 'G2', 0, 0, 'C3', 0, 'F2', 0, 0, 'C3', 0, 0, 'G2', 0, 'A2', 0, 0, 'E2', 0, 0, 'F2', 0, 'G2', 0, 0, 'G2', 0, 0, 'C3', 0],
+      lead: ['E5', 0, 'G5', 0, 'C6', 0, 'B5', 0, 'A5', 0, 'G5', 0, 'E5', 0, 0, 0, 'F5', 0, 'A5', 0, 'G5', 0, 'E5', 0, 'D5', 0, 'E5', 0, 'C5', 0, 0, 0],
+      hat: [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1],
+    },
+  };
+  const SONG_ALIAS = {
+    treasure: 'snake',
+    monopoly: 'ice',
+    tower: 'yut',
+    othello: 'alggagi',
+    catan: 'alggagi',
+    blokus: 'ice',
+    bomber: 'tank',
   };
   const NOTE = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
   function freq(n) { const m = n.match(/^([A-G]#?)(\d)$/); return 440 * Math.pow(2, (NOTE[m[1]] + (Number(m[2]) + 1) * 12 - 69) / 12); }
   function startMusic() {
-    const song = SONGS[game];
+    const songKey = SONGS[game] ? game : (SONG_ALIAS[game] || 'raccoon');
+    const song = SONGS[songKey];
     if (!song || musicTimer) return;
     nextT = T() + 0.1;
     const dur16 = 60 / song.bpm / 4;
     musicTimer = setInterval(() => {
       if (!ctx || ctx.state !== 'running') return;
       while (nextT < T() + 0.25) {
-        if (musicOn && on) playStep(song, step, nextT, dur16);
+        if (musicOn && on) playStep(songKey, song, step, nextT, dur16);
         nextT += dur16; step++;
       }
     }, 60);
   }
-  function playStep(song, i, t, d) {
+  function playStep(songKey, song, i, t, d) {
     const b = song.bass[i % song.bass.length], l = song.lead[i % song.lead.length];
     const mb = { bus: musicBus, wet: 0.25 };
-    if (game === 'raccoon') {
-      if (b) { tone('triangle', freq(b), freq(b), d * 2.2, 0.5, { ...mb, lp: 900, attack: 0.005 }, t); }
-      if (l) { const f = freq(l); tone('sine', f, f, d * 3, 0.22, { ...mb, wet: 0.4, attack: 0.003 }, t); tone('sine', f * 4, f * 4, d * 0.6, 0.05, mb, t); }
-      if (song.hat[i % 16]) noise(0.03, 0.06, { type: 'highpass', f0: 7000 }, mb, t);
-    } else if (game === 'snake') {
-      // 낮게 울리는 드론 + 칼림바 같은 뜯는 소리 + 손북
-      if (b) { tone('sine', freq(b), freq(b), d * 10, 0.4, { ...mb, attack: 0.3, wet: 0.5 }, t); tone('triangle', freq(b) * 1.5, freq(b) * 1.5, d * 8, 0.08, { ...mb, attack: 0.4, wet: 0.5 }, t); }
-      if (l) { const f = freq(l); tone('triangle', f, f, d * 2.5, 0.16, { ...mb, wet: 0.45 }, t); tone('sine', f * 3.01, f * 3.01, d * 0.5, 0.05, mb, t); }
-      if (song.kick[i % 16]) { tone('sine', 160, 70, 0.22, 0.5, mb, t); noise(0.06, 0.1, { type: 'bandpass', f0: 500, q: 2 }, mb, t); }
-      if (song.hat[i % 16]) { tone('sine', 420 + (i % 3) * 60, 300, 0.09, 0.14, { ...mb, wet: 0.3 }, t); }
+    if (songKey === 'raccoon' || songKey === 'alggagi' || songKey === 'ice') {
+      if (b) { tone('triangle', freq(b), freq(b), d * 2.2, 0.45, { ...mb, lp: 900, attack: 0.005 }, t); }
+      if (l) { const f = freq(l); tone('sine', f, f, d * 3, 0.2, { ...mb, wet: 0.45, attack: 0.003 }, t); tone('sine', f * (songKey === 'ice' ? 2 : 4), f * (songKey === 'ice' ? 2 : 4), d * 0.6, 0.05, mb, t); }
+      if (song.hat[i % 16]) noise(0.03, 0.05, { type: 'highpass', f0: 7000 }, mb, t);
+    } else if (songKey === 'snake' || songKey === 'yut') {
+      // 낮게 울리는 드론/장구 + 뜯는 소리
+      if (b) { tone('sine', freq(b), freq(b), d * 6, 0.36, { ...mb, attack: 0.04, wet: 0.4 }, t); }
+      if (l) { const f = freq(l); tone('triangle', f, f, d * 2.4, 0.16, { ...mb, wet: 0.45 }, t); tone('sine', f * 3.01, f * 3.01, d * 0.4, 0.04, mb, t); }
+      if (song.kick && song.kick[i % 16]) { tone('sine', 160, 70, 0.2, 0.45, mb, t); noise(0.05, 0.09, { type: 'bandpass', f0: 500, q: 2 }, mb, t); }
+      if (song.hat[i % 16]) { tone('sine', 420 + (i % 3) * 60, 300, 0.08, 0.12, { ...mb, wet: 0.3 }, t); }
     } else {
       if (b) tone('sawtooth', freq(b), freq(b), d * 1.6, 0.32, { ...mb, lp: 520 }, t);
       if (l && i % 64 >= 32) { const f = freq(l); tone('square', f, f, d * 1.8, 0.07, { ...mb, lp: 1800, wet: 0.35 }, t); }

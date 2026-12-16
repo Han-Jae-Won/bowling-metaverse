@@ -18,6 +18,7 @@ class RaccoonGame extends PartyGame {
   static get title() { return '너구리 야식 대작전'; }
   static get tickMs() { return 50; }
   static get buttons() { return { A: '대시', B: '뒤지기' }; }
+  static get defaultName() { return '너구리'; }
 
   resetCard(c) {
     c.x = 0; c.z = 10; c.h = Math.PI; c.vx = 0; c.vz = 0;
@@ -124,7 +125,12 @@ class RaccoonGame extends PartyGame {
     for (let i = 0; i < this.cards.length; i++) for (let j = i + 1; j < this.cards.length; j++) {
       const a = this.cards[i], b = this.cards[j];
       const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), m = R.RADIUS * 2;
-      if (d > 0 && d < m) { const push = (m - d) / 2; a.x -= dx / d * push; a.z -= dz / d * push; b.x += dx / d * push; b.z += dz / d * push; }
+      if (d > 0 && d < m) {
+        const push = (m - d) / 2;
+        const pa = W.resolve(a.x - dx / d * push, a.z - dz / d * push, R.RADIUS);
+        const pb = W.resolve(b.x + dx / d * push, b.z + dz / d * push, R.RADIUS);
+        a.x = pa.x; a.z = pa.z; b.x = pb.x; b.z = pb.z;
+      }
     }
     // 먹기
     for (const c of this.cards) {

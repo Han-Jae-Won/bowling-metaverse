@@ -1,10 +1,7 @@
 'use strict';
-const { BattingGame } = require('./batting');
-const { PunchGame } = require('./punch');
-const { RaceGame } = require('./race');
-const { TugGame } = require('./tug');
-const { FishingGame } = require('./fishing');
+const { RaccoonGame } = require('./raccoon');
 
-const PARTY = { batting: BattingGame, punch: PunchGame, race: RaceGame, tug: TugGame, fishing: FishingGame };
+// 게임패드형 게임 목록. 새 게임은 PartyGame(./base)을 상속해 여기에 추가한다.
+const PARTY = { raccoon: RaccoonGame };
 
 module.exports = { PARTY };

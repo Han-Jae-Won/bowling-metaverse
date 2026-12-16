@@ -1,0 +1,173 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const { PARTY } = require('../src/party');
+
+/** 가짜 시계와 고정 난수로 게임을 만든다 */
+function make(kind, rnd = 0.5) {
+  const clock = { t: 1000 };
+  const fx = [];
+  const g = new PARTY[kind]({ emit: (m) => fx.push(m), now: () => clock.t, random: () => rnd });
+  const run = (ms, step = 100) => { for (let i = 0; i < ms; i += step) { clock.t += step; g.tick(); } };
+  return { g, clock, fx, run };
+}
+const startPlay = (ctx) => { assert.equal(ctx.g.start(), null); ctx.run(3000); assert.equal(ctx.g.phase, 'play'); };
+
+test('공통: 아무도 없으면 시작 못 하고, 대기실에서 나가면 빠진다', () => {
+  const { g } = make('raccoon');
+  assert.match(g.start(), /한 명 이상/);
+  g.join('p1', '가');
+  g.leave('p1');
+  assert.equal(g.cards.length, 0);
+});
+
+test('너구리: 방향키로 움직이고, 먹이를 먹고, 쓰레기통을 뒤지고, 개에게 잡힌다', () => {
+  const ctx = make('raccoon', 0.4);
+  const { g } = ctx;
+  g.join('p1', '가'); g.join('p2', '나');
+  startPlay(ctx);
+  const a = g.cards[0];
+  const z0 = a.z;
+  g.input('p1', { type: 'pad', x: 0, y: 1 }); // 위(집 쪽)
+  ctx.run(1000, 50);
+  assert.ok(a.z < z0 - 2, '앞으로 갔다');
+  // 먹이 바로 옆에 두면 먹는다
+  g.input('p1', { type: 'pad', x: 0, y: 0 });
+  ctx.run(500, 50);
+  g.foods.push({ id: 999, t: 'fish', x: a.x, z: a.z });
+  const before = a.score;
+  ctx.run(50, 50);
+  assert.equal(a.score, before + 3);
+  assert.ok(ctx.fx.some((m) => m.fx === 'eat' && m.pts === 3));
+  // 쓰레기통 앞에서 B
+  const W = require('../public/raccoon-world.js');
+  const can = W.CANS[0];
+  a.x = can.x; a.z = can.z + 0.9;
+  const n = g.foods.length;
+  g.input('p1', { type: 'button', b: 'B' });
+  assert.ok(g.foods.length >= n + 1, '먹이가 쏟아짐');
+  assert.equal(g.snapshot().cans[0], 1);
+  // 대시 쿨다운
+  g.input('p1', { type: 'button', b: 'A' });
+  assert.ok(a.dashUntil > ctx.clock.t);
+  const until = a.dashUntil;
+  g.input('p1', { type: 'button', b: 'A' });
+  assert.equal(a.dashUntil, until);
+  // 개 바로 앞에 두면 쫓다가 잡는다
+  a.score = 10;
+  g.foods = [];
+  const d = g.dog;
+  d.mode = 'patrol';
+  a.x = d.x + 1.5; a.z = d.z;
+  g.input('p1', { type: 'pad', x: 0, y: 0 });
+  g.cards[1].x = 15; g.cards[1].z = 12;
+  ctx.run(1500, 50);
+  assert.ok(ctx.fx.some((m) => m.fx === 'caught'), '잡힘');
+  assert.equal(a.score, 7);
+  assert.ok(g.snapshot().players[0].stun);
+  // 2분 뒤 끝
+  ctx.run(125000, 50);
+  assert.equal(g.phase, 'result');
+});
+
+test('너구리: 장애물과 마당 밖으로는 못 간다', () => {
+  const W = require('../public/raccoon-world.js');
+  for (const o of W.OBSTACLES) {
+    const p = W.resolve(o.x + 0.01, o.z, 0.38);
+    assert.ok(Math.hypot(p.x - o.x, p.z - o.z) >= o.r + 0.38 - 1e-6);
+  }
+  const p = W.resolve(100, -100, 0.38);
+  assert.ok(p.x <= W.BOUNDS.maxX && p.z >= W.BOUNDS.minZ);
+});
+
+test('모든 게임: 아무도 없는 대기실에서도 상태를 만들 수 있다', () => {
+  for (const kind of Object.keys(PARTY)) {
+    const { g } = make(kind);
+    assert.doesNotThrow(() => g.snapshot(), kind);
+    g.join('p1', '가');
+    assert.doesNotThrow(() => g.snapshot(), kind);
+  }
+});
+
+// ---------------- 서버 통합 ----------------
+const WebSocket = require('ws');
+const http = require('http');
+const { start } = require('../server.js');
+
+function client(port) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+  const inbox = [];
+  const waiters = [];
+  ws.on('message', (raw) => {
+    const m = JSON.parse(raw);
+    const i = waiters.findIndex((w) => w.pred(m));
+    if (i >= 0) waiters.splice(i, 1)[0].resolve(m); else inbox.push(m);
+  });
+  return {
+    ws,
+    open: () => new Promise((r) => ws.once('open', r)),
+    send: (m) => ws.send(JSON.stringify(m)),
+    next: (pred, ms = 8000) => {
+      const i = inbox.findIndex(pred);
+      if (i >= 0) return Promise.resolve(inbox.splice(i, 1)[0]);
+      return new Promise((resolve, reject) => {
+        waiters.push({ pred, resolve });
+        setTimeout(() => reject(new Error('timeout')), ms);
+      });
+    },
+  };
+}
+const get = (port, path) => new Promise((res, rej) => http.get(`http://127.0.0.1:${port}${path}`, (r) => {
+  let b = ''; r.on('data', (c) => (b += c)); r.on('end', () => res({ status: r.statusCode, body: b }));
+}).on('error', rej));
+
+test('서버: 너구리 방을 만들고 게임패드로 움직인다', async (t) => {
+  const srv = await start({ port: 0, httpsPort: 0, quiet: true });
+  t.after(() => srv.close());
+  const viewer = client(srv.httpPort);
+  await viewer.open();
+  viewer.send({ type: 'hello', role: 'viewer' });
+  const w = await viewer.next((m) => m.type === 'welcome');
+  assert.equal(w.kind, 'raccoon');
+  assert.equal(w.game.phase, 'lobby');
+  const u = JSON.parse((await get(srv.httpPort, `/api/controller-url?room=${w.room}`)).body).url;
+  assert.match(u, /\/pad\.html\?room=/);
+  // 없는 게임 종류로 같은 방을 열면 알려 준다
+  const v2 = client(srv.httpPort);
+  await v2.open();
+  v2.send({ type: 'hello', role: 'viewer', room: w.room, game: 'tetris' });
+  assert.equal((await v2.next((m) => m.type === 'welcome')).kind, 'raccoon');
+
+  const phone = client(srv.httpPort);
+  await phone.open();
+  phone.send({ type: 'hello', role: 'controller', room: w.room.toLowerCase(), name: '재원<b>' });
+  const pw = await phone.next((m) => m.type === 'welcome');
+  assert.equal(pw.name, '재원b');
+  phone.send({ type: 'ping', t: 1 });
+  assert.ok((await phone.next((m) => m.type === 'pong')).st > 0);
+  // 뷰어는 방향키를 못 보낸다
+  viewer.send({ type: 'pad', x: 1, y: 0 });
+  assert.equal((await viewer.next((m) => m.type === 'error')).code, 'bad-role');
+
+  phone.send({ type: 'start' });
+  await phone.next((m) => m.type === 'game' && m.game.phase === 'play', 6000);
+  const z0 = (await phone.next((m) => m.type === 'game')).game.players[0].z;
+  phone.send({ type: 'pad', x: 0, y: 1 });
+  // 위로 1m 넘게 간 상태가 곧 온다
+  const g = await phone.next((m) => m.type === 'game' && m.game.players[0].z < z0 - 1, 3000);
+  assert.ok(Array.isArray(g.game.foods) && g.game.foods.length > 0);
+  for (const c of [viewer, v2, phone]) c.ws.close();
+});
+
+test('서버: 없는 방, 잘못된 메시지', async (t) => {
+  const srv = await start({ port: 0, httpsPort: 0, quiet: true });
+  t.after(() => srv.close());
+  const c = client(srv.httpPort);
+  await c.open();
+  c.send({ type: 'pad', x: 1, y: 0 });
+  assert.equal((await c.next((m) => m.type === 'error')).code, 'no-hello');
+  c.send({ type: 'hello', role: 'controller', room: 'ZZZZ' });
+  assert.equal((await c.next((m) => m.type === 'error')).code, 'no-room');
+  c.ws.send('not json');
+  assert.equal((await c.next((m) => m.type === 'error')).code, 'bad-json');
+  c.ws.close();
+});

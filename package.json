@@ -1,7 +1,7 @@
 {
   "name": "bowling-metaverse",
   "version": "0.1.0",
-  "description": "휴대폰 모션으로 즐기는 멀티플레이 볼링과 파티 게임 5종",
+  "description": "휴대폰을 게임패드로 쓰는 멀티플레이 3D 게임 (너구리 야식 대작전)",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -9,7 +9,6 @@
   },
   "license": "UNLICENSED",
   "dependencies": {
-    "cannon-es": "^0.20.0",
     "qrcode": "^1.5.4",
     "selfsigned": "^5.5.0",
     "three": "^0.187.0",

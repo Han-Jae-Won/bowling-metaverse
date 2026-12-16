@@ -1,10 +1,10 @@
 /* 20종 신규 장르 3D 공통 HUD */
 .genre-pill {
-  position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 25;
+  position: fixed; top: 74px; left: 50%; transform: translateX(-50%); z-index: 25;
   display: inline-flex; align-items: center; gap: 10px;
-  padding: 8px 18px; border-radius: 999px;
+  padding: 6px 16px; border-radius: 999px;
   background: rgba(10, 15, 28, 0.82); border: 1px solid rgba(255,255,255,0.18);
-  color: #f8fafc; font-weight: 800; font-size: 15px; backdrop-filter: blur(8px);
+  color: #f8fafc; font-weight: 700; font-size: 14px; backdrop-filter: blur(8px);
   box-shadow: 0 8px 24px rgba(0,0,0,0.4);
   pointer-events: none;
 }

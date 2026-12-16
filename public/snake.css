@@ -1,0 +1,15 @@
+/* 뱀 대결: raccoon.css 위에 덮어쓰는 부분 */
+body.snake { background: #0e140f; }
+body.snake::after { background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 58%, rgba(4,12,6,.55) 100%); }
+.snake .lobby { background: linear-gradient(0deg, rgba(5,12,8,.9) 0%, rgba(5,12,8,.3) 45%, rgba(0,0,0,0) 70%); }
+.snake .lobby .kicker { color: #86efac; }
+.snake .join .code { color: #86efac; }
+.snake .start { background: linear-gradient(180deg, #4ade80, #16a34a); color: #04210f; }
+.labels .tag.dead { opacity: .5; }
+.labels .pop.grow { color: #bbf7d0; }
+.labels .pop.gold { font-size: 30px; color: #fde047; }
+.labels .pop.stun { color: #86efac; font-size: 20px; }
+.feed { position: fixed; left: 18px; top: 70px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+.feed div { background: rgba(6,14,9,.65); padding: 5px 12px; border-radius: 10px; font-weight: 700; animation: feed 4s forwards; }
+.feed i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin: 0 5px; }
+@keyframes feed { 0% { opacity: 0; transform: translateX(-10px); } 8% { opacity: 1; transform: none; } 85% { opacity: 1; } 100% { opacity: 0; } }

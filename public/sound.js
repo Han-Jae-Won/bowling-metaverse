@@ -152,6 +152,14 @@ export function createSound(game, button) {
     mine: (o) => { const t = T(); noise(0.04, 0.3, { type: 'bandpass', f0: 2500, q: 4 }, o, t); tone('square', 1400, 1400, 0.05, 0.06, { ...o, lp: 4000 }, t + 0.12); tone('square', 1400, 1400, 0.05, 0.06, { ...o, lp: 4000 }, t + 0.24); },
     crate: (o) => { const t = T(); for (let i = 0; i < 5; i++) noise(0.07, 0.3, { type: 'bandpass', f0: 500 + Math.random() * 900, q: 2.5 }, o, t + i * 0.04); noise(0.4, 0.2, { type: 'lowpass', f0: 800, f1: 150 }, o, t); },
     repair: (o) => { const t = T(); [660, 880, 1320].forEach((f, i) => tone('triangle', f, f, 0.22, 0.13, o, t + i * 0.08)); },
+    // 뱀
+    hiss: (o) => noise(0.7, 0.22, { type: 'highpass', f0: 4200 }, { ...o, attack: 0.08 }),
+    gulp: (o) => { const t = T(); tone('sine', 300, 120, 0.12, 0.35, o, t); tone('sine', 220, 90, 0.12, 0.25, o, t + 0.09); noise(0.05, 0.12, { type: 'bandpass', f0: 900, q: 2 }, o, t); },
+    crunch: (o) => { const t = T(); for (let i = 0; i < 4; i++) noise(0.04, 0.3, { type: 'bandpass', f0: 2500 + Math.random() * 2500, q: 3 }, o, t + i * 0.05); [988, 1319, 1568].forEach((f, i) => tone('triangle', f, f, 0.16, 0.1, o, t + 0.2 + i * 0.07)); },
+    spit: (o) => { const t = T(); noise(0.18, 0.35, { type: 'bandpass', f0: 1800, f1: 600, q: 1.5 }, o, t); tone('sine', 500, 1400, 0.08, 0.08, o, t); },
+    splat: (o) => noise(0.15, 0.2, { type: 'lowpass', f0: 1500, f1: 300 }, o),
+    stun: (o) => { const t = T(); for (let i = 0; i < 5; i++) tone('sine', 900 - i * 120, 700 - i * 120, 0.1, 0.1, o, t + i * 0.08); },
+    die: (o) => { const t = T(); noise(0.5, 0.35, { type: 'lowpass', f0: 1200, f1: 120 }, { ...o, wet: 0.4 }, t); tone('sawtooth', 300, 60, 0.6, 0.15, { ...o, lp: 900 }, t); },
     spawn: (o) => { noise(0.6, 0.2, { type: 'bandpass', f0: 300, f1: 2400, q: 2 }, o); tone('sine', 220, 660, 0.6, 0.1, o); },
   };
   function sfx(name, o = {}) {
@@ -163,7 +171,7 @@ export function createSound(game, button) {
   function startAmbience() {
     // 바람: 느리게 흔들리는 걸러진 노이즈
     const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
-    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = game === 'tank' ? 520 : 380; f.Q.value = 0.6;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = game === 'tank' ? 520 : game === 'snake' ? 300 : 380; f.Q.value = 0.6;
     const g = ctx.createGain(); g.gain.value = game === 'tank' ? 0.32 : 0.16;
     const lfo = ctx.createOscillator(); lfo.frequency.value = 0.09;
     const lg = ctx.createGain(); lg.gain.value = game === 'tank' ? 220 : 160;
@@ -174,6 +182,7 @@ export function createSound(game, button) {
     src.connect(f); f.connect(g); g.connect(ambBus);
     src.start(); lfo.start(); lfo2.start();
     if (game === 'raccoon') crickets();
+    if (game === 'snake') birds();
   }
   function crickets() {
     // 귀뚜라미: 높은 소리를 빠르게 끊어 3~4번
@@ -187,6 +196,17 @@ export function createSound(game, button) {
     chirp(); setTimeout(chirp, 400);
   }
 
+  function birds() {
+    // 새벽 새소리: 짧게 미끄러지는 높은 휘파람
+    const chirp = () => {
+      if (!ctx) return;
+      const t = T() + 0.05, pan = Math.random() * 1.6 - 0.8, base = 2200 + Math.random() * 1600, n = 1 + ((Math.random() * 4) | 0);
+      for (let i = 0; i < n; i++) tone('sine', base * (1 + Math.random() * 0.15), base * (1.3 + Math.random() * 0.4), 0.07 + Math.random() * 0.05, 0.03, { pan, wet: 0.6, bus: ambBus, attack: 0.01 }, t + i * 0.11);
+      setTimeout(chirp, 900 + Math.random() * 3200);
+    };
+    chirp();
+  }
+
   // ---------- 배경 음악 ----------
   // 16칸 순서기. 너구리: 살금살금 피치카토 + 마림바(단조 5음계). 탱크: 낮은 북 + 행진 베이스.
   const SONGS = {
@@ -195,6 +215,13 @@ export function createSound(game, button) {
       bass: ['A2', 0, 0, 'E2', 0, 0, 'A2', 0, 'F2', 0, 0, 'C3', 0, 0, 'G2', 0, 'A2', 0, 0, 'E2', 0, 0, 'A2', 0, 'D2', 0, 0, 'E2', 0, 'G#2', 0, 0],
       lead: ['E4', 0, 'C5', 0, 'B4', 0, 'A4', 0, 0, 0, 'E4', 'G4', 'A4', 0, 0, 0, 'C5', 0, 'D5', 0, 'E5', 0, 'D5', 'C5', 'B4', 0, 'G4', 0, 'A4', 0, 0, 0],
       hat: [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1],
+    },
+    snake: {
+      bpm: 96,
+      bass: ['E2', 0, 0, 0, 0, 0, 'E2', 0, 0, 0, 'B1', 0, 0, 0, 0, 0, 'E2', 0, 0, 0, 0, 0, 'G2', 0, 0, 0, 'D2', 0, 0, 0, 0, 0],
+      lead: ['E5', 0, 'G5', 0, 'A5', 0, 0, 'B5', 0, 0, 'A5', 0, 'G5', 0, 0, 0, 'E5', 0, 'D5', 0, 'E5', 0, 0, 'G5', 0, 0, 'E5', 0, 'D5', 0, 'B4', 0],
+      kick: [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0],
+      hat: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0],
     },
     tank: {
       bpm: 112,
@@ -227,6 +254,12 @@ export function createSound(game, button) {
       if (b) { tone('triangle', freq(b), freq(b), d * 2.2, 0.5, { ...mb, lp: 900, attack: 0.005 }, t); }
       if (l) { const f = freq(l); tone('sine', f, f, d * 3, 0.22, { ...mb, wet: 0.4, attack: 0.003 }, t); tone('sine', f * 4, f * 4, d * 0.6, 0.05, mb, t); }
       if (song.hat[i % 16]) noise(0.03, 0.06, { type: 'highpass', f0: 7000 }, mb, t);
+    } else if (game === 'snake') {
+      // 낮게 울리는 드론 + 칼림바 같은 뜯는 소리 + 손북
+      if (b) { tone('sine', freq(b), freq(b), d * 10, 0.4, { ...mb, attack: 0.3, wet: 0.5 }, t); tone('triangle', freq(b) * 1.5, freq(b) * 1.5, d * 8, 0.08, { ...mb, attack: 0.4, wet: 0.5 }, t); }
+      if (l) { const f = freq(l); tone('triangle', f, f, d * 2.5, 0.16, { ...mb, wet: 0.45 }, t); tone('sine', f * 3.01, f * 3.01, d * 0.5, 0.05, mb, t); }
+      if (song.kick[i % 16]) { tone('sine', 160, 70, 0.22, 0.5, mb, t); noise(0.06, 0.1, { type: 'bandpass', f0: 500, q: 2 }, mb, t); }
+      if (song.hat[i % 16]) { tone('sine', 420 + (i % 3) * 60, 300, 0.09, 0.14, { ...mb, wet: 0.3 }, t); }
     } else {
       if (b) tone('sawtooth', freq(b), freq(b), d * 1.6, 0.32, { ...mb, lp: 520 }, t);
       if (l && i % 64 >= 32) { const f = freq(l); tone('square', f, f, d * 1.8, 0.07, { ...mb, lp: 1800, wet: 0.35 }, t); }

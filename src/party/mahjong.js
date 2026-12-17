@@ -228,10 +228,10 @@ class MahjongGame extends PartyGame {
     if (msg.type === 'pad') {
       const x = Number(msg.x) || 0;
       if (Math.abs(x) > 0.45 && now >= cur.padCD && cur.hand.length > 0) {
-        cur.padCD = now + 150;
+        cur.padCD = now + (cur.padCD ? 130 : 260);
         cur.cursor = (cur.cursor + (x > 0 ? 1 : -1) + cur.hand.length) % cur.hand.length;
         this.dirty = true;
-      }
+      } else if (Math.abs(x) < 0.2) cur.padCD = 0; // 떼면 다음 누름은 바로
       return;
     }
     if (msg.type !== 'button') return;

@@ -118,7 +118,7 @@ class BlokusGame extends PartyGame {
         const dy = Math.abs(y) > Math.abs(x) ? -Math.sign(y) : 0;
         this.cursor.x = Math.max(0, Math.min(W.N - 1, this.cursor.x + dx));
         this.cursor.y = Math.max(0, Math.min(W.N - 1, this.cursor.y + dy));
-        c._padCd = now + 110;
+        c._padCd = now + (c._padCd ? 110 : 260); // 처음 누르면 한 칸, 계속 누르고 있으면 0.26초 뒤부터 빠르게
         this.dirty = true;
       } else if (Math.hypot(x, y) < 0.15) c._padCd = 0;
       return;

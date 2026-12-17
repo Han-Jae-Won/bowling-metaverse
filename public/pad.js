@@ -273,7 +273,11 @@
   }
   bindStick(dpad, dpadDir);
   bindStick(analog, analogDir);
-  setInterval(() => { if (performance.now() - lastSent > 300) sendPad(); }, 150);
+  // 누르고 있는 동안은 0.1초마다 다시 보내 커서 게임의 '꾹 누르면 연속 이동'이 끊기지 않게 한다(뗀 상태는 0.3초마다 확인용)
+  setInterval(() => {
+    const held = stick.x !== 0 || stick.y !== 0;
+    if (performance.now() - lastSent > (held ? 100 : 300)) sendPad();
+  }, 50);
 
   applyStickMode(stickMode);
   // QR로 왔고 이름을 전에 넣었으면 바로 들어간다(센서 권한이 필요 없어서 탭 없이 가능)

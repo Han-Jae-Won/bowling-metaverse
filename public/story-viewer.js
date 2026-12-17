@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createSound } from './sound.js';
+import { lead, follow } from './motion.js';
 import {
   COLORS, $, isLowQuality, esc, angLerp, shadowed,
   createRenderer, createComposer, makeCanvasTex, createViewerSession,
@@ -143,6 +144,7 @@ export function createStoryViewer(theme) {
       h.p = p;
       if (lobby) { h.tx = (i - (g.players.length - 1) / 2) * 1.8; h.tz = 7; h.th = 0; }
       else { h.tx = p.x; h.tz = p.z; h.th = p.h; }
+      lead(h, g.now);
       const hearts = !lobby && p.alive ? `<span class="hp-dots">${'♥'.repeat(Math.max(0, p.hp || 0))}</span>` : '';
       h.label.innerHTML = `<i style="background:${col}"></i>${esc(p.name)}${!lobby ? ` · ${p.score}` : ''}${hearts}`;
     });
@@ -350,15 +352,14 @@ export function createStoryViewer(theme) {
     const t = clock.getElapsed();
     if (t - natT > 1) { natT = t; naturalize(scene); }
     const kPos = 1 - Math.exp(-dt * 24);
-    const kAng = 1 - Math.exp(-dt * 20);
+    const kAng = 1 - Math.exp(-dt * 26);
 
     skyUpdate(t);
     if (envUpdate) envUpdate(t, dt);
 
     for (const h of heroes.values()) {
       const p = h.p || {};
-      if (Math.hypot(h.tx - h.x, h.tz - h.z) > 4) { h.x = h.tx; h.z = h.tz; }
-      h.x += (h.tx - h.x) * kPos; h.z += (h.tz - h.z) * kPos;
+      follow(h, dt, 30, 4);
       h.h = angLerp(h.h, h.th, kAng);
       h.lunge = Math.max(0, (h.lunge || 0) - dt);
       const lp = h.lunge > 0 ? Math.sin((h.lunge / 0.24) * Math.PI) : 0;

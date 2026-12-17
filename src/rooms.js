@@ -15,7 +15,8 @@
  *   { type:'welcome', id, role, room, kind, name, game }
  *   { type:'left', room }                    방 나가기 완료 응답
  *   { type:'room', room, players:[{id,name}], viewers }
- *   { type:'game', game }                    게임 상태(진행 중엔 50ms마다)
+ *   { type:'game', game }                    게임 상태. 화면에는 틱마다(약 33ms), 휴대폰에는 최대 100ms마다
+ *                                            (입력·입장 등으로 바뀐 상태와 단계 변화는 바로)
  *   { type:'fx', fx, ... }                   순간 효과(먹기, 개 짖음, 잡힘 등)
  *   { type:'error', code, message, kind? }
  *   { type:'pong', t, st }                   st = 서버 시각(시계 맞추기용)
@@ -31,6 +32,9 @@ const MAX_MSG_PER_SEC = 180;
 const DEFAULT_KIND = 'raccoon';
 const KINDS = Object.keys(PARTY);
 const TICK_MS = 100;
+// 휴대폰(게임패드)은 위치를 그리지 않으니 진행 중 상태를 이 간격으로만 보낸다.
+// 30Hz로 계속 받으면 폰 메인 스레드와 무선 구간이 바빠져 터치 입력이 늦게 나간다.
+const PAD_GAME_MS = 100;
 
 function cleanName(name, fallback) {
   const s = String(name || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16);
@@ -54,12 +58,17 @@ class Room {
     this.settledNumber = 0;
     this.players = new Map(); // id -> client
     this.viewers = new Set();
+    this.padSentAt = 0;
+    this.padPhase = null;
+    this.padPending = null; // 휴대폰에 아직 못 보낸 최신 상태(문자열)
     // 게임 코드에 버그가 있어도 서버 전체가 죽지 않게
     this.ticker = setInterval(() => {
       try {
         if (this.game.tick()) {
           this.maybeSettle();
-          this.broadcastGame();
+          this.broadcastGame(false);
+        } else if (this.padPending && Date.now() - this.padSentAt >= PAD_GAME_MS) {
+          this.sendPads(this.padPending);
         }
       } catch (e) { console.error(e); }
     }, opts.tickMs || Game.tickMs || TICK_MS);
@@ -87,7 +96,21 @@ class Room {
   }
 
   gameMsg() { return { type: 'game', game: this.game.snapshot() }; }
-  broadcastGame() { this.broadcast(this.gameMsg()); }
+  /** urgent=false(틱마다 보내는 진행 상태)면 휴대폰에는 PAD_GAME_MS마다만 보낸다 */
+  broadcastGame(urgent = true) {
+    const str = JSON.stringify(this.gameMsg());
+    for (const c of this.viewers) c.sendRaw(str);
+    const phase = this.game.phase;
+    if (urgent || phase !== this.padPhase || Date.now() - this.padSentAt >= PAD_GAME_MS) this.sendPads(str);
+    else this.padPending = str;
+  }
+
+  sendPads(str) {
+    this.padSentAt = Date.now();
+    this.padPhase = this.game.phase;
+    this.padPending = null;
+    for (const c of this.players.values()) c.sendRaw(str);
+  }
 
   broadcast(msg) {
     const str = JSON.stringify(msg);
@@ -188,7 +211,7 @@ class RoomManager {
       case 'button': {
         if (client.role !== 'controller') return client.error('bad-role', '컨트롤러만 보낼 수 있어요');
         game.input(client.id, msg);
-        if (game.dirty) { game.dirty = false; room.maybeSettle(); room.broadcastGame(); }
+        if (game.dirty) { game.dirty = false; room.maybeSettle(); room.broadcastGame(msg.type === 'button'); }
         return;
       }
       default:

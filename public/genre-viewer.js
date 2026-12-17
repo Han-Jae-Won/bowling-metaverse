@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createSound } from './sound.js';
+import { lead, follow } from './motion.js';
 import {
   COLORS, $, isLowQuality, esc, angLerp, shadowed,
   createRenderer, createComposer, makeCanvasTex, createViewerSession,
@@ -252,6 +253,7 @@ export function createGenreViewer(theme0) {
         actors.set(p.id, rec);
       }
       rec.tx = p.x || 0; rec.ty = p.y || 0; rec.tz = p.z || 0; rec.th = p.h || 0; rec.p = p;
+      lead(rec, g.now);
 
       if (theme.mode === 'fishing') {
         const activeBob = p.fishState === 'cast' || p.fishState === 'bite';
@@ -584,7 +586,7 @@ export function createGenreViewer(theme0) {
     // 게임 중 새로 생긴 물체도 같은 자연 재질로(이미 다듬은 재질은 건너뜀)
     if (t - natT > 1) { natT = t; naturalize(scene); }
     const kPos = 1 - Math.exp(-dt * 24);
-    const kAng = 1 - Math.exp(-dt * 20);
+    const kAng = 1 - Math.exp(-dt * 26);
 
     skyUpdate(t);
     sceneryUpdate(t);
@@ -593,8 +595,7 @@ export function createGenreViewer(theme0) {
       const p = rec.p || {};
       const dx = rec.tx - rec.x, dz = rec.tz - rec.z;
       const move = Math.hypot(dx, dz);
-      if (move > 6) { rec.x = rec.tx; rec.z = rec.tz; }
-      else { rec.x += dx * kPos; rec.z += dz * kPos; }
+      follow(rec, dt, 30, 6);
       rec.y += (rec.ty - rec.y) * kPos;
       rec.h = angLerp(rec.h, rec.th, kAng);
       rec.moveDist += Math.min(0.6, move);

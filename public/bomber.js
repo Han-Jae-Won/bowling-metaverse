@@ -7,6 +7,7 @@ import { keepNatural, surf } from './natural.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createSound } from './sound.js';
+import { lead, follow } from './motion.js';
 import {
   COLORS, $, isLowQuality, esc, angLerp, shadowed,
   createRenderer, createComposer, makeCanvasTex, speckle, createViewerSession,
@@ -181,6 +182,7 @@ function sync(g) {
     a.alive = p.alive !== false;
     if (g.phase === 'lobby') { a.tx = (idx - (list.length - 1) / 2) * 1.4; a.tz = 2; a.th = 0; }
     else { a.tx = p.x; a.tz = p.z; a.th = p.h; }
+    lead(a, g.now);
     a.label.innerHTML = `<i style="background:${col}"></i>${esc(p.name)}${g.phase !== 'lobby' ? ` · ${p.score}` : ''}`;
     a.label.classList.toggle('dead', g.phase !== 'lobby' && !a.alive);
   });
@@ -237,9 +239,8 @@ function loop() {
   }
   for (const a of actors.values()) {
     const p = a.p || {};
-    if (Math.hypot(a.tx - a.x, a.tz - a.z) > 3) { a.x = a.tx; a.z = a.tz; }
-    a.x += (a.tx - a.x) * kPos; a.z += (a.tz - a.z) * kPos;
-    a.h = angLerp(a.h, a.th, 1 - Math.exp(-dt * 22));
+    follow(a, dt);
+    a.h = angLerp(a.h, a.th, 1 - Math.exp(-dt * 26));
     a.root.position.set(a.x, 0, a.z);
     a.root.rotation.y = a.h;
     a.root.visible = a.alive && (!p.inv || Math.sin(t * 20) > -0.3);

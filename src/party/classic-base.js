@@ -256,8 +256,8 @@ class ClassicGame extends PartyGame {
         c.z = 8.2;
       } else {
         if (now >= c.dashUntil) {
-          c.vx += (ix * 6.5 - c.vx) * Math.min(1, dt * 12);
-          c.vz += (iz * 6.5 - c.vz) * Math.min(1, dt * 12);
+          c.vx += (ix * 6.5 - c.vx) * Math.min(1, dt * 22);
+          c.vz += (iz * 6.5 - c.vz) * Math.min(1, dt * 22);
         }
         c.x = clamp(c.x + c.vx * dt, -9.5, 9.5);
         c.z = clamp(c.z + c.vz * dt, -9.5, 9.5);

@@ -23,7 +23,7 @@
     DURATION_MS: 150000,
     SPEED: 3.6,          // m/s
     SPRINT_SPEED: 6.4,
-    TURN: 4.6,           // rad/s
+    TURN: 6.0,           // rad/s
     SPACING: 0.32,       // 몸 마디 간격
     START_LEN: 10,
     MIN_SPRINT_LEN: 6,

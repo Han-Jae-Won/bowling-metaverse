@@ -332,7 +332,7 @@ class SportsGame extends PartyGame {
       const maxSp = stunned ? 3.0 : (now < c.boostUntil ? 12.2 : 8.2);
       const ix = (c.bot || c.connected) ? c.in.x : 0;
       const iz = (c.bot || c.connected) ? -c.in.y : 0;
-      const k = Math.min(1, dt * 8);
+      const k = Math.min(1, dt * 16);
       c.vx += (ix * maxSp - c.vx) * k;
       c.vz += (iz * maxSp - c.vz) * k;
       c.x = clamp(c.x + c.vx * dt, -13.5, 13.5);
@@ -393,7 +393,7 @@ class SportsGame extends PartyGame {
       if (now >= c.boostUntil) {
         const ix = (c.bot || c.connected) ? c.in.x : 0;
         const iz = (c.bot || c.connected) ? -c.in.y : 0;
-        const k = Math.min(1, dt * (isHockey ? 6 : 12));
+        const k = Math.min(1, dt * (isHockey ? 9 : 20));
         c.vx += (ix * sp - c.vx) * k;
         c.vz += (iz * sp - c.vz) * k;
       }

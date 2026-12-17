@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { keepNatural } from './natural.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createSound } from './sound.js';
+import { lead, follow } from './motion.js';
 import {
   COLORS, $, isLowQuality, makeRnd, esc, angLerp, shadowed,
   createRenderer, createComposer, makeCanvasTex, speckle, createViewerSession,
@@ -289,6 +290,7 @@ function sync(g) {
       if (pg.alive && p.alive === false) pg.splashY = 0;
       pg.alive = p.alive !== false;
       pg.tx = p.x; pg.tz = p.z; pg.th = p.h;
+      lead(pg, g.now);
       if (p.jump && pg.jumpT <= 0) pg.jumpT = 1;
     }
     pg.label.innerHTML = `<i style="background:${col}"></i>${esc(p.name)}${g.phase !== 'lobby' ? ` · ${p.score}` : ''}`;
@@ -415,9 +417,8 @@ function loop() {
     if (pg.alive) {
       if (Math.hypot(pg.tx - pg.x, pg.tz - pg.z) > 3.5) { pg.x = pg.tx; pg.z = pg.tz; }
       const ox = pg.x, oz = pg.z;
-      pg.x += (pg.tx - pg.x) * kPos;
-      pg.z += (pg.tz - pg.z) * kPos;
-      pg.h = angLerp(pg.h, pg.th, 1 - Math.exp(-dt * 20));
+      follow(pg, dt, 30, 3.5);
+      pg.h = angLerp(pg.h, pg.th, 1 - Math.exp(-dt * 26));
       const spd = Math.hypot(pg.x - ox, pg.z - oz) / Math.max(dt, 1e-3);
       pg.phase += dt * (4 + spd * 3);
       pg.jumpT = Math.max(0, pg.jumpT - dt * 2.4);

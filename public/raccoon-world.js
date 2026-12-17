@@ -45,7 +45,7 @@
     DASH_SPEED: 7.5,
     DASH_MS: 380,
     DASH_COOLDOWN_MS: 1800,
-    ACCEL: 34,           // m/s²
+    ACCEL: 70,           // m/s² (방향키를 누르면 0.06초 만에 최고 속도)
     RADIUS: 0.38,        // 너구리 몸 반지름
     PICK_DIST: 0.75,
     CAN_DIST: 1.25,

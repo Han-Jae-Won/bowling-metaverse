@@ -321,8 +321,8 @@ class SimGame extends PartyGame {
         if (c.fishState === 'idle') c.x = clamp(c.x + ix * 4.2 * dt, -9.5, 9.5);
         c.z = 6.5;
       } else {
-        c.vx += (ix * sp - c.vx) * Math.min(1, dt * 13);
-        c.vz += (iz * sp - c.vz) * Math.min(1, dt * 13);
+        c.vx += (ix * sp - c.vx) * Math.min(1, dt * 22);
+        c.vz += (iz * sp - c.vz) * Math.min(1, dt * 22);
         c.x = clamp(c.x + c.vx * dt, -11, 11);
         c.z = clamp(c.z + c.vz * dt, -9.5, 9.5);
         if (Math.hypot(c.vx, c.vz) > 0.35) c.h = Math.atan2(c.vx, c.vz);

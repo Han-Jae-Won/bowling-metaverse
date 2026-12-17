@@ -59,3 +59,21 @@ test('윷놀이: 말 3개를 모두 완주시키면 즉시 승리한다', () => 
   assert.equal(g.phase, 'result');
   assert.equal(g.cards[0].score, 3);
 });
+
+test('윷놀이: 연출 중에 미리 누른 A는 다시 던질 차례가 되면 바로 던진다', () => {
+  let now = 1000;
+  const g = new YutGame({ now: () => now, random: () => 0.1 }); // 모두 배 → 윷(한 번 더)
+  g.join('p1', '가');
+  g.start(); now += 3100; g.tick();
+  assert.equal(g.phase, 'play');
+  // 사람 차례가 될 때까지 진행
+  for (let i = 0; i < 400 && g.currentOwner().id !== 'p1'; i++) { now += 50; g.tick(); }
+  assert.equal(g.stage, 'throw');
+  g.input('p1', { type: 'button', b: 'A' });
+  assert.equal(g.stage, 'tossing');
+  g.input('p1', { type: 'button', b: 'A' }); // 연출 중 미리 누름
+  const rollsBefore = g.rolls.length;
+  now += 850; g.tick();
+  assert.equal(g.stage, 'tossing', '윷이 나와 한 번 더 던질 때 미리 누른 A로 바로 던짐');
+  assert.equal(g.rolls.length, rollsBefore + 1);
+});

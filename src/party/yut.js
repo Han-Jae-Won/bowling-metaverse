@@ -66,6 +66,7 @@ class YutGame extends PartyGame {
   currentOwner() { return this.roster[this.turnIdx] || null; }
 
   beginTurn(now) {
+    for (const c of this.cards) c._queuedA = 0;
     this.throwsLeft = 1;
     this.rolls = [];
     this.lastRoll = null;
@@ -134,6 +135,12 @@ class YutGame extends PartyGame {
       this.turnEndsAt = now + R.TURN_MS;
       this.aiActAt = cur.ai ? now + R.AI_DELAY_MS : 0;
       this.dirty = true;
+      // 연출 중에 미리 누른 A가 있으면 기다리지 않고 바로 던진다
+      const card = !cur.ai && this.cards.find((c) => c.clientId === cur.id);
+      if (card && card._queuedA && now - card._queuedA <= R.QUEUE_A_MS) {
+        card._queuedA = 0;
+        this.doThrow(now);
+      }
       return;
     }
     while (this.rolls.length > 0) {
@@ -141,6 +148,7 @@ class YutGame extends PartyGame {
       if (groups.length > 0) {
         this.stage = 'select';
         this.selectedGroup = 0;
+        for (const c of this.cards) c._queuedA = 0; // 미리 누른 A로 말이 저절로 움직이지 않게
         this.turnEndsAt = now + R.TURN_MS;
         this.aiActAt = cur.ai ? now + R.AI_DELAY_MS : 0;
         this.dirty = true;
@@ -255,7 +263,12 @@ class YutGame extends PartyGame {
     }
 
     if (msg.type !== 'button') return;
+    if (msg.b === 'A' && (this.stage === 'tossing' || this.stage === 'moving')) {
+      c._queuedA = now; // 연출이 끝나고 다시 던질 차례가 되면 바로 던진다(이동 확정에는 쓰지 않음)
+      return;
+    }
     if (this.stage === 'throw' && msg.b === 'A') {
+      c._queuedA = 0;
       this.doThrow(now);
     } else if (this.stage === 'select') {
       if (msg.b === 'B') {

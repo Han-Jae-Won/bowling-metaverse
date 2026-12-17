@@ -368,14 +368,14 @@ const { net, banner, popAt } = session;
 
 function onFx(m) {
   if (m.fx === 'toss') {
-    tossAnim = { active: true, start: clock.getElapsed(), dur: 0.95, sticks: m.sticks || [0, 0, 0, 0] };
+    tossAnim = { active: true, start: clock.getElapsed(), dur: 0.7, sticks: m.sticks || [0, 0, 0, 0] };
     sfx('yutToss', TOSS_X);
     const big = m.val === 4 || m.val === 5;
     setTimeout(() => {
       banner(`🪵 ${esc(m.name)}: <b>${esc(m.label)}!</b>${big ? ' 한 번 더!' : ''}`, 1700);
       popAt(TOSS_X, 1.5, 0, `${m.label}!`, big ? 'big' : '');
       if (big) sfx('eatBig', TOSS_X);
-    }, 620);
+    }, 450);
   } else if (m.fx === 'capture') {
     const p = nodeWorld(m.pos);
     popAt(p.x, 1.2, p.z, `잡았다! ×${m.count}`, 'big');
@@ -427,14 +427,14 @@ function loop() {
   clock.update();
   const dt = Math.min(0.05, clock.getDelta());
   const t = clock.getElapsed();
-  const kPos = 1 - Math.exp(-dt * 11);
+  const kPos = 1 - Math.exp(-dt * 20);
 
   // 말 보간 + 점프
   for (const obj of pieceMap.values()) {
     obj.x += (obj.tx - obj.x) * kPos;
     obj.z += (obj.tz - obj.z) * kPos;
     obj.y += (obj.ty - obj.y) * kPos;
-    obj.hop = Math.max(0, obj.hop - dt * 2.4);
+    obj.hop = Math.max(0, obj.hop - dt * 3.4);
     const arc = Math.sin(obj.hop * Math.PI) * 1.1;
     obj.g.position.set(obj.x, obj.y + arc, obj.z);
   }

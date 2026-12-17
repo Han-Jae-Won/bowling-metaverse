@@ -100,10 +100,11 @@
   const RULES = {
     DURATION_MS: 300000,
     PIECES: 3,
-    TOSS_MS: 1100,
-    MOVE_MS: 550,
+    TOSS_MS: 800,        // 윷 던지는 연출(화면 애니메이션 0.7초)이 끝나면 바로 다음 단계
+    MOVE_MS: 350,
     TURN_MS: 22000,
-    AI_DELAY_MS: 950,
+    AI_DELAY_MS: 650,
+    QUEUE_A_MS: 1500,    // 연출 중에 누른 A(던지기)는 기억했다가 던질 수 있게 되면 바로 던진다
   };
 
   // 보드에 표시할 고유 29개 노드(0과 20은 겹치므로 20을 대표로 그림)

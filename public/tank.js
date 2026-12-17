@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createSound } from './sound.js';
+import { lead, follow } from './motion.js';
 import {
   COLORS, $, isLowQuality, makeRnd, esc, angLerp, shadowed,
   createRenderer, createComposer, makeCanvasTex, speckle, blotches, lumpy, createViewerSession,
@@ -671,6 +672,7 @@ function sync(g) {
     t.p = p;
     if (g.phase === 'lobby') { const ls = lobbySpot(i, shown.length); t.tx = ls.x; t.tz = ls.z; t.th = ls.h; }
     else { t.tx = p.x; t.tz = p.z; t.th = p.h; }
+    lead(t, g.now);
     const hp = p.hp ?? R.HP;
     const pips = g.phase === 'lobby' ? '' : `<span class="hp ${hp <= 1 ? 'low' : ''}">${Array.from({ length: R.HP }, (_, k) => `<u class="${k < hp ? '' : 'off'}"></u>`).join('')}</span>`;
     t.label.innerHTML = `<i style="background:${col}"></i>${esc(p.name)}${g.phase !== 'lobby' ? ` · ${p.score}` : ''}${pips}`;
@@ -862,9 +864,9 @@ function loop() {
     if (tk.tx != null && !tk.isWreck) {
       if (Math.hypot(tk.tx - tk.x, tk.tz - tk.z) > 3) { tk.x = tk.tx; tk.z = tk.tz; tk.h = tk.th; }
       const ox = tk.x, oz = tk.z;
-      tk.x += (tk.tx - tk.x) * kPos; tk.z += (tk.tz - tk.z) * kPos;
+      follow(tk, dt);
       const oh = tk.h;
-      tk.h = angLerp(tk.h, tk.th, 1 - Math.exp(-dt * 20));
+      tk.h = angLerp(tk.h, tk.th, 1 - Math.exp(-dt * 26));
       const step = Math.hypot(tk.x - ox, tk.z - oz);
       const sp = step / Math.max(dt, 1e-3);
       tk.speed += (sp - tk.speed) * Math.min(1, dt * 8);

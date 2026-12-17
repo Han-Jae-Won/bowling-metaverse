@@ -183,9 +183,9 @@ class TankGame extends PartyGame {
         const diff = wrap(target - c.h);
         const turn = Math.sign(diff) * Math.min(Math.abs(diff), R.TURN * dt);
         c.h = wrap(c.h + turn);
-        want = R.SPEED * Math.max(0, Math.cos(wrap(target - c.h))) ** 2;
+        want = R.SPEED * Math.max(0, Math.cos(wrap(target - c.h)));
       }
-      c.v += (want - c.v) * Math.min(1, dt * 12);
+      c.v += (want - c.v) * Math.min(1, dt * 20);
       const p = W.resolve(c.x + Math.sin(c.h) * c.v * dt, c.z + Math.cos(c.h) * c.v * dt, R.TANK_R, alive);
       c.x = p.x; c.z = p.z;
     }

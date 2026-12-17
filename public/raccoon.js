@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createSound } from './sound.js';
+import { lead, follow } from './motion.js';
 import {
   COLORS, $, isLowQuality, makeRnd, esc, angLerp,
   createRenderer, createComposer, makeCanvasTex, speckle, lumpy, createViewerSession,
@@ -728,6 +729,7 @@ function sync(g) {
     r.p = p;
     if (g.phase === 'lobby') { r.tx = (i - (g.players.length - 1) / 2) * 1.6; r.tz = 9.5; r.th = Math.PI * 0 + 0.0; }
     else { r.tx = p.x; r.tz = p.z; r.th = p.h; }
+    lead(r, g.now);
     r.label.innerHTML = `<i style="background:${col}"></i>${esc(p.name)}${g.phase !== 'lobby' ? ` · ${p.score}` : ''}`;
     r.root.visible = p.connected || g.phase !== 'lobby';
   });
@@ -741,7 +743,7 @@ function sync(g) {
   for (const [id, m] of foods) if (!fs.has(id)) { scene.remove(m.g); foods.delete(id); }
   // 쓰레기통
   (g.cans || []).forEach((k, i) => { if (cans[i]) cans[i].knocked = !!k; });
-  if (g.dog) { dog.tx = g.dog.x; dog.tz = g.dog.z; dog.th = g.dog.h; dog.mode = g.dog.mode; dog.v = g.dog.v; }
+  if (g.dog) { dog.tx = g.dog.x; dog.tz = g.dog.z; dog.th = g.dog.h; dog.mode = g.dog.mode; dog.v = g.dog.v; lead(dog, g.now); }
   session.renderUI(g);
 }
 
@@ -848,17 +850,15 @@ function loop() {
   windUniform.value = t;
   fireflies.update(t);
 
-  // 너구리: 서버 위치로 빠르게 보간
-  const kPos = 1 - Math.exp(-dt * 24);
+  // 너구리: 서버 위치를 속도로 내다보며 따라간다(뒤처짐 없이)
   for (const r of racc.values()) {
     const p = r.p || {};
     if (r.tx != null) {
-      if (Math.hypot(r.tx - r.x, r.tz - r.z) > 3) { r.x = r.tx; r.z = r.tz; }
       const ox = r.x, oz = r.z;
-      r.x += (r.tx - r.x) * kPos; r.z += (r.tz - r.z) * kPos;
+      follow(r, dt);
       const sp = Math.hypot(r.x - ox, r.z - oz) / Math.max(dt, 1e-3);
-      r.speed = (r.speed || 0) + (sp - (r.speed || 0)) * Math.min(1, dt * 10);
-      if (r.th != null) r.h = angLerp(r.h, r.th, 1 - Math.exp(-dt * 18));
+      r.speed = (r.speed || 0) + (sp - (r.speed || 0)) * Math.min(1, dt * 14);
+      if (r.th != null) r.h = angLerp(r.h, r.th, 1 - Math.exp(-dt * 26));
     }
     r.root.position.set(r.x, 0, r.z);
     r.root.rotation.y = r.h;
@@ -867,7 +867,7 @@ function loop() {
   // 개
   {
     const ox = dog.x, oz = dog.z;
-    if (dog.tx != null) { dog.x += (dog.tx - dog.x) * kPos; dog.z += (dog.tz - dog.z) * kPos; dog.h = angLerp(dog.h, dog.th, 1 - Math.exp(-dt * 8)); }
+    if (dog.tx != null) { follow(dog, dt); dog.h = angLerp(dog.h, dog.th, 1 - Math.exp(-dt * 8)); }
     const sp = Math.hypot(dog.x - ox, dog.z - oz) / Math.max(dt, 1e-3);
     dog.speed = (dog.speed || 0) + (sp - (dog.speed || 0)) * Math.min(1, dt * 8);
     dog.root.position.set(dog.x, 0, dog.z); dog.root.rotation.y = dog.h;

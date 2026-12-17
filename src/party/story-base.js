@@ -324,7 +324,7 @@ class StoryGame extends PartyGame {
         const ix = (c.bot || c.connected) ? c.in.x : 0;
         const iz = (c.bot || c.connected) ? -c.in.y : 0;
         const wantVx = ix * speed, wantVz = iz * speed;
-        const k = Math.min(1, dt * 14);
+        const k = Math.min(1, dt * 22);
         c.vx += (wantVx - c.vx) * k;
         c.vz += (wantVz - c.vz) * k;
       }

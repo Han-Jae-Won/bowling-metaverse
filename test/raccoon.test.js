@@ -256,6 +256,21 @@ test('공통: 자발적 게임 나가기는 플레이어를 제거하고, 모두
   assert.equal(g.phase, 'lobby');
 });
 
+test('공통: 결과 화면에서 나가기도 플레이어를 빼고, 아무도 없으면 대기실로 돌아간다', () => {
+  const ctx = make('raccoon', 0.5);
+  const { g } = ctx;
+  g.join('p1', '가'); g.join('p2', '나');
+  startPlay(ctx);
+  g.finish();
+  assert.equal(g.phase, 'result');
+  g.leave('p1', true);
+  assert.deepEqual(g.cards.map((c) => c.name), ['나']);
+  assert.equal(g.phase, 'result');
+  g.leave('p2', true);
+  assert.equal(g.cards.length, 0);
+  assert.equal(g.phase, 'lobby');
+});
+
 test('서버: 컨트롤러가 leave 메시지로 방에서 나가면 left 응답을 받고 제거된다', async (t) => {
   const srv = await start({ port: 0, httpsPort: 0, quiet: true });
   t.after(() => srv.close());

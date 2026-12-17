@@ -62,8 +62,10 @@ class PartyGame {
     if (this.phase === 'lobby') {
       card.clientId = null;
       this.cards.splice(idx, 1);
-    } else if (voluntary && (this.phase === 'play' || this.phase === 'countdown')) {
-      this.onLeave(card, true);
+    } else if (voluntary) {
+      // 휴대폰에서 '나가기'를 누르면 진행 중이든 결과 화면이든 바로 빠진다.
+      // 사람이 아무도 안 남으면 게임 화면도 대기실(QR)로 돌아간다.
+      if (this.phase !== 'result') this.onLeave(card, true);
       card.clientId = null;
       this.cards.splice(idx, 1);
       if (this.active.length === 0) {

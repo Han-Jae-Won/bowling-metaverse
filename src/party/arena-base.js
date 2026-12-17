@@ -293,7 +293,7 @@ class ArenaGame extends PartyGame {
       if (now >= c.dashUntil) {
         const ix = (c.bot || c.connected) ? c.in.x : 0;
         const iz = (c.bot || c.connected) ? -c.in.y : 0;
-        const k = Math.min(1, dt * 11);
+        const k = Math.min(1, dt * 22);
         c.vx += (ix * sp - c.vx) * k;
         c.vz += (iz * sp - c.vz) * k;
       }

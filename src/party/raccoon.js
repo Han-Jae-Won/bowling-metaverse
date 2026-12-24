@@ -185,14 +185,15 @@ class RaccoonGame extends PartyGame {
     }
     // 먹기
     for (const c of this.cards) {
-      if (now < c.stunUntil) continue;
+      if (now < c.stunUntil || !this.canPick(c)) continue;
       for (let i = this.foods.length - 1; i >= 0; i--) {
         const f = this.foods[i];
         if (Math.hypot(f.x - c.x, f.z - c.z) > R.PICK_DIST) continue;
         this.foods.splice(i, 1);
         const pts = W.FOODS[f.t].pts;
-        c.score += pts; c.eaten++;
+        this.onPick(c, pts);
         this.emit({ type: 'fx', fx: 'eat', player: c.clientId, food: f.t, pts, x: f.x, z: f.z });
+        if (!this.canPick(c)) break;
       }
     }
     if (now >= this.nextSpawn) {
@@ -249,14 +250,22 @@ class RaccoonGame extends PartyGame {
     const d = this.dog;
     c.stunUntil = now + R.STUN_MS;
     c.vx = 0; c.vz = 0;
-    const lost = c.score > 0 ? Math.max(1, Math.round(c.score * R.DROP_RATIO)) : 0;
-    c.score -= lost;
+    const lost = this.dropLoot(c);
     for (let k = 0; k < Math.min(lost, 6); k++) {
       const a = (k / 6) * Math.PI * 2 + this.random();
       this.spawnFood({ x: c.x + Math.cos(a) * 1.3, z: c.z + Math.sin(a) * 1.3 }, 'apple');
     }
     this.emit({ type: 'fx', fx: 'caught', player: c.clientId, name: c.name, lost });
     d.mode = 'rest'; d.until = now + R.DOG_REST_MS;
+  }
+
+  // 도둑 찾기(thief.js)처럼 규칙만 다른 게임이 바꿔 끼우는 부분
+  canPick() { return true; }
+  onPick(c, pts) { c.score += pts; c.eaten++; }
+  dropLoot(c) {
+    const lost = c.score > 0 ? Math.max(1, Math.round(c.score * R.DROP_RATIO)) : 0;
+    c.score -= lost;
+    return lost;
   }
 
   onTimeUp() {

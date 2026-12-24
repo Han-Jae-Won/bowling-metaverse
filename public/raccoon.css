@@ -111,3 +111,7 @@ body::after { content: ""; position: fixed; inset: 0; pointer-events: none; back
   .kb-hud { font-size: 12px; padding: 6px 12px; gap: 8px; }
   .kb-hud .kb-keys { display: none; }
 }
+.kb-role { position: fixed; left: 50%; bottom: 62px; transform: translateX(-50%); z-index: 16; padding: 8px 16px; border-radius: 12px; background: rgba(8,12,18,.86); color: #f0cf8c; font-size: 14px; font-weight: 700; max-width: 92vw; text-align: center; }
+
+/* 키보드 안내 줄이 떠 있으면 소리 안내는 그 위로 */
+body:has(.kb-hud:not(.hidden)) .sound-hint { bottom: 70px !important; }

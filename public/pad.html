@@ -44,6 +44,9 @@
     </header>
     <div id="prompt" class="prompt">연결 중…</div>
 
+    <!-- 내 손패·비밀 정체(본인에게만 오는 내용) -->
+    <div id="hand" class="hand hidden"></div>
+
     <div class="controls">
       <div id="dpad" class="dpad" aria-label="8방향 방향키">
         <div class="arrow up">▲</div><div class="arrow down">▼</div>
@@ -72,9 +75,12 @@
         <button id="btnA" class="btn a" aria-label="A"><span>A</span><small id="labelA">A</small><i id="coolA"></i></button>
       </div>
     </div>
+    <!-- 파티 모드 투표·순위 -->
+    <div id="party" class="p-party hidden"></div>
   </section>
 
   <script src="net.js"></script>
+  <script src="hand.js"></script>
   <script src="pad.js"></script>
 </body>
 </html>

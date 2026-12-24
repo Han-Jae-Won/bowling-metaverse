@@ -89,11 +89,63 @@ function makeDailyMissions() {
 }
 
 class ProfileStore {
-  constructor(filePath = null) {
-    this.filePath = filePath;
+  /** db가 있으면 거기에, 없으면 filePath 파일에 저장한다(둘 다 없으면 메모리만) */
+  constructor(filePath = null, { db = null, retryMs = 5000 } = {}) {
+    this.db = db;
+    this.dbReady = false;
+    this.retryMs = retryMs;
+    this.dirty = new Set(); // DB에 아직 못 쓴 프로필 id
+    this.saving = null;
+    this.filePath = db ? null : filePath;
     this.map = new Map();
     this.saveTimer = null;
     if (this.filePath) this.load();
+  }
+
+  /** DB에서 기록을 읽는다. 실패하면 될 때까지 다시 시도하고, 읽기 전에는 절대 저장하지 않는다(옛 기록을 덮어쓰지 않게) */
+  async connectDb() {
+    if (!this.db || this.dbReady || this.closed) return;
+    try {
+      for (const [id, saved] of await this.db.load()) {
+        const cur = this.map.get(id);
+        // 읽기 전에 이미 쓰이던 프로필 객체는 게임이 붙잡고 있을 수 있으니 내용만 바꾼다
+        if (cur) Object.assign(cur, saved);
+        else this.map.set(id, saved);
+        this.dirty.delete(id);
+      }
+      this.dbReady = true;
+      if (this.dirty.size) this.scheduleSave();
+    } catch (e) {
+      console.error('[profile-db] 기록을 읽지 못했어요. 다시 시도할게요:', e.message);
+      this.retryTimer = setTimeout(() => this.connectDb(), this.retryMs);
+      if (this.retryTimer.unref) this.retryTimer.unref();
+    }
+  }
+
+  /** 밀린 저장을 바로 끝낸다(서버가 꺼지기 전) */
+  async flush() {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    if (!this.db) { this.writeFile(); return; }
+    if (this.saving) await this.saving;
+    if (!this.dbReady || !this.dirty.size) return;
+    const ids = [...this.dirty];
+    this.dirty.clear();
+    this.saving = this.db.save(ids.map((id) => this.map.get(id)).filter(Boolean))
+      .catch((e) => {
+        console.error('[profile-db] 저장 실패. 다시 시도할게요:', e.message);
+        for (const id of ids) this.dirty.add(id);
+        if (!this.closed) this.scheduleSave(this.retryMs);
+      })
+      .finally(() => { this.saving = null; });
+    await this.saving;
+  }
+
+  async close() {
+    this.closed = true;
+    clearTimeout(this.retryTimer);
+    await this.flush();
+    if (this.db) await this.db.close();
   }
 
   load() {
@@ -104,16 +156,20 @@ class ProfileStore {
     } catch {}
   }
 
-  scheduleSave() {
-    if (!this.filePath || this.saveTimer) return;
-    this.saveTimer = setTimeout(() => {
-      this.saveTimer = null;
-      try {
-        fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
-        const obj = Object.fromEntries(this.map.entries());
-        fs.writeFileSync(this.filePath, JSON.stringify(obj, null, 2), 'utf8');
-      } catch {}
-    }, 500);
+  touch(p) { this.dirty.add(p.id); this.scheduleSave(); }
+
+  writeFile() {
+    if (!this.filePath) return;
+    try {
+      fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
+      const obj = Object.fromEntries(this.map.entries());
+      fs.writeFileSync(this.filePath, JSON.stringify(obj, null, 2), 'utf8');
+    } catch {}
+  }
+
+  scheduleSave(ms = 500) {
+    if ((!this.filePath && !this.db) || this.saveTimer) return;
+    this.saveTimer = setTimeout(() => { this.saveTimer = null; this.flush(); }, ms);
     if (this.saveTimer.unref) this.saveTimer.unref();
   }
 
@@ -144,7 +200,7 @@ class ProfileStore {
         updatedAt: Date.now(),
       };
       this.map.set(pid, p);
-      this.scheduleSave();
+      this.touch(p);
     } else {
       if (name && String(name).trim()) {
         p.name = String(name).trim().slice(0, 12);
@@ -187,7 +243,7 @@ class ProfileStore {
     if (!p.unlocked[slot]) p.unlocked[slot] = [];
     if (p.unlocked[slot].includes(itemId)) {
       p.equipped[slot] = itemId;
-      this.scheduleSave();
+      this.touch(p);
       return { ok: true, profile: this.publicView(p) };
     }
     if (p.level < item.minLv) return { ok: false, error: `Lv.${item.minLv} 이상부터 해금할 수 있어요.` };
@@ -196,7 +252,7 @@ class ProfileStore {
     p.unlocked[slot].push(itemId);
     p.equipped[slot] = itemId;
     p.updatedAt = Date.now();
-    this.scheduleSave();
+    this.touch(p);
     return { ok: true, profile: this.publicView(p) };
   }
 
@@ -209,7 +265,7 @@ class ProfileStore {
     }
     p.equipped[slot] = itemId;
     p.updatedAt = Date.now();
-    this.scheduleSave();
+    this.touch(p);
     return { ok: true, profile: this.publicView(p) };
   }
 
@@ -277,6 +333,7 @@ class ProfileStore {
       }
       const leveledUp = p.level > prevLv;
       p.updatedAt = Date.now();
+      this.dirty.add(p.id);
 
       rewards[c.clientId] = {
         profileId: p.id,

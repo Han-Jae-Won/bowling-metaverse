@@ -1,5 +1,6 @@
 'use strict';
 const { RaccoonGame } = require('./raccoon');
+const { ThiefGame } = require('./thief');
 const { TankGame } = require('./tank');
 const { SnakeGame } = require('./snake');
 const { AlggagiGame } = require('./alggagi');
@@ -30,6 +31,7 @@ const { DartsGame } = require('./darts');
 // 게임패드형 게임 목록. 새 게임은 PartyGame(./base)을 상속해 여기에 추가한다.
 const PARTY = {
   raccoon: RaccoonGame,
+  thief: ThiefGame,
   tank: TankGame,
   snake: SnakeGame,
   alggagi: AlggagiGame,

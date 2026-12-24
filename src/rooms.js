@@ -7,6 +7,8 @@
  *   { type:'hello', role:'viewer'|'controller', room?, name?, game? }   game 기본 'raccoon'
  *   { type:'pad', x, y }                     컨트롤러: 방향키(-1~1, y+가 위)
  *   { type:'button', b:'A'|'B' }             컨트롤러: 버튼
+ *   { type:'act', a, i?, k?, ... }          컨트롤러: 휴대폰 화면 터치(카드 내기, 투표 등). 뜻은 게임마다 다름
+ *   { type:'vote', kind }                    컨트롤러: 파티 모드 다음 게임 투표
  *   { type:'start' }                         시작(뷰어나 컨트롤러 누구나)
  *   { type:'newGame' }                       뷰어: 대기실로
  *   { type:'leave' }                         방에서 나가기(뷰어나 컨트롤러)
@@ -17,12 +19,16 @@
  *   { type:'room', room, players:[{id,name}], viewers }
  *   { type:'game', game }                    게임 상태. 화면에는 틱마다(약 33ms), 휴대폰에는 최대 100ms마다
  *                                            (입력·입장 등으로 바뀐 상태와 단계 변화는 바로)
+ *   { type:'private', data }                 그 휴대폰에만 가는 내용(손패, 정체). 게임의 secret(). 없으면 data=null
+ *   { type:'party', party }                  파티 모드 상태(단계, 투표, 합산 점수). src/party-mode.js
+ *   { type:'goto', kind }                    파티 모드: 게임 화면이 이 게임 페이지로 옮겨 갈 것
  *   { type:'fx', fx, ... }                   순간 효과(먹기, 개 짖음, 잡힘 등)
  *   { type:'error', code, message, kind? }
  *   { type:'pong', t, st }                   st = 서버 시각(시계 맞추기용)
  */
 
 const { PARTY } = require('./party');
+const { PartySession, HubGame } = require('./party-mode');
 
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // 헷갈리는 글자(0,O,1,I,L) 제외
 const CODE_RE = /^[A-Z0-9]{4}$/;
@@ -32,6 +38,8 @@ const MAX_MSG_PER_SEC = 180;
 const DEFAULT_KIND = 'raccoon';
 const KINDS = Object.keys(PARTY);
 const TICK_MS = 100;
+const PARTY_KIND = 'party';       // 파티 모드 방(게임을 이어서 하며 방은 그대로)
+const PARTY_EMPTY_MS = 20000;      // 화면이 다음 게임 페이지로 옮겨 가는 동안 방을 지우지 않는다
 // 휴대폰(게임패드)은 위치를 그리지 않으니 진행 중 상태를 이 간격으로만 보낸다.
 // 30Hz로 계속 받으면 폰 메인 스레드와 무선 구간이 바빠져 터치 입력이 늦게 나간다.
 const PAD_GAME_MS = 100;
@@ -51,16 +59,29 @@ function uniqueName(room, name) {
 class Room {
   constructor(code, opts = {}) {
     this.code = code;
-    this.kind = KINDS.includes(opts.kind) ? opts.kind : DEFAULT_KIND;
+    this.opts = opts;
     this.profiles = opts.profiles || null;
-    const Game = PARTY[this.kind];
-    this.game = new Game({ emit: (m) => this.broadcast(m) });
-    this.settledNumber = 0;
     this.players = new Map(); // id -> client
     this.viewers = new Set();
     this.padSentAt = 0;
     this.padPhase = null;
     this.padPending = null; // 휴대폰에 아직 못 보낸 최신 상태(문자열)
+    this.emptySince = null;
+    this.party = null;
+    this.setGame(opts.kind === PARTY_KIND || KINDS.includes(opts.kind) ? opts.kind : DEFAULT_KIND);
+    if (this.kind === PARTY_KIND) this.party = new PartySession(this, opts.partyOpts);
+  }
+
+  /** 방에 새 게임을 올린다. 들어와 있는 사람은 그대로 새 게임에 참가한다(파티 모드에서 게임을 바꿀 때) */
+  setGame(kind) {
+    this.kind = kind;
+    const Game = kind === PARTY_KIND ? HubGame : PARTY[kind];
+    this.game = new Game({ emit: (m) => this.broadcast(m) });
+    this.settledNumber = 0;
+    this.padPhase = null;
+    this.padPending = null;
+    for (const c of this.players.values()) this.game.join(c.id, c.name, c.meta);
+    clearInterval(this.ticker);
     // 게임 코드에 버그가 있어도 서버 전체가 죽지 않게
     this.ticker = setInterval(() => {
       try {
@@ -70,8 +91,14 @@ class Room {
         } else if (this.padPending && Date.now() - this.padSentAt >= PAD_GAME_MS) {
           this.sendPads(this.padPending);
         }
+        if (this.party) {
+          this.party.tick();
+          if (!this.empty) this.emptySince = null;
+          else if (!this.emptySince) this.emptySince = Date.now();
+          else if (Date.now() - this.emptySince > PARTY_EMPTY_MS && this.opts.onExpire) this.opts.onExpire(this);
+        }
       } catch (e) { console.error(e); }
-    }, opts.tickMs || Game.tickMs || TICK_MS);
+    }, this.opts.tickMs || Game.tickMs || TICK_MS);
     if (this.ticker.unref) this.ticker.unref();
   }
 
@@ -110,6 +137,18 @@ class Room {
     this.padPhase = this.game.phase;
     this.padPending = null;
     for (const c of this.players.values()) c.sendRaw(str);
+    this.sendSecrets();
+  }
+
+  /** 손패·정체처럼 본인만 볼 것을 각자에게. 바뀌었을 때만 보낸다 */
+  sendSecrets() {
+    for (const c of this.players.values()) {
+      const card = this.game.card(c.id);
+      const str = JSON.stringify({ type: 'private', data: (card && this.game.secret(card)) || null });
+      if (str === c.lastSecret) continue;
+      c.lastSecret = str;
+      c.sendRaw(str);
+    }
   }
 
   broadcast(msg) {
@@ -128,6 +167,8 @@ class Client {
     this.role = null;
     this.room = null;
     this.name = null;
+    this.meta = null;
+    this.lastSecret = null;
     this.alive = true;
     this.rateWin = 0;
     this.rateCount = 0;
@@ -166,7 +207,10 @@ class RoomManager {
 
   getOrCreate(code, kind) {
     let r = this.rooms.get(code);
-    if (!r) { r = new Room(code, { ...this.opts, kind }); this.rooms.set(code, r); }
+    if (!r) {
+      r = new Room(code, { ...this.opts, kind, onExpire: (x) => { x.close(); this.rooms.delete(x.code); } });
+      this.rooms.set(code, r);
+    }
     return r;
   }
 
@@ -197,21 +241,31 @@ class RoomManager {
     const game = room.game;
     switch (msg.type) {
       case 'start': {
+        if (room.party) {
+          const no = room.party.start();
+          if (no) return client.error('cant-start', no);
+          return room.broadcastGame();
+        }
         const why = game.start();
         if (why) return client.error('cant-start', why);
         return room.broadcastGame();
       }
       case 'newGame':
         if (client.role !== 'viewer') return client.error('bad-role', '게임 화면에서만 할 수 있어요');
-        game.newGame();
+        if (room.party) room.party.skip();
+        else game.newGame();
         return room.broadcastGame();
       case 'leave':
         return this.leave(client, { voluntary: true });
+      case 'vote':
+        if (client.role !== 'controller' || !room.party) return client.error('bad-role', '파티 모드에서만 투표할 수 있어요');
+        return room.party.vote(client.id, msg.kind);
+      case 'act':
       case 'pad':
       case 'button': {
         if (client.role !== 'controller') return client.error('bad-role', '컨트롤러만 보낼 수 있어요');
         game.input(client.id, msg);
-        if (game.dirty) { game.dirty = false; room.maybeSettle(); room.broadcastGame(msg.type === 'button'); }
+        if (game.dirty) { game.dirty = false; room.maybeSettle(); room.broadcastGame(msg.type !== 'pad'); }
         return;
       }
       default:
@@ -229,7 +283,7 @@ class RoomManager {
     if (role === 'viewer') {
       if (!code) code = this.newCode();
       if (!RoomManager.isValidCode(code)) return client.error('bad-room', '방 코드는 4글자예요');
-      const kind = KINDS.includes(msg.game) ? msg.game : DEFAULT_KIND;
+      const kind = msg.game === PARTY_KIND || KINDS.includes(msg.game) ? msg.game : DEFAULT_KIND;
       const existing = this.rooms.get(code);
       if (existing && msg.game && existing.kind !== kind) {
         return client.error('wrong-game', `방 ${code}은 다른 게임(${existing.kind}) 방이에요`, { kind: existing.kind });
@@ -255,12 +309,18 @@ class RoomManager {
       } else if (msg.cosmetics && typeof msg.cosmetics === 'object') {
         meta = { profileId: msg.profileId || null, level: Number(msg.level) || 1, cosmetics: msg.cosmetics };
       }
+      client.meta = meta;
+      client.lastSecret = null;
       room.players.set(client.id, client);
       room.game.join(client.id, client.name, meta);
     }
     client.role = role;
     client.room = room;
     client.send({ type: 'welcome', id: client.id, role, room: room.code, kind: room.kind, name: client.name, game: room.game.snapshot() });
+    if (room.party) {
+      if (role === 'viewer') room.party.viewerReady();
+      client.send(room.party.message());
+    }
     room.broadcast(room.summary());
     room.broadcastGame();
   }
@@ -285,8 +345,10 @@ class RoomManager {
       }
       room.players.clear();
     }
-    if (room.empty) { room.close(); this.rooms.delete(code); }
-    else { room.broadcast(room.summary()); room.broadcastGame(); }
+    if (room.empty) {
+      // 파티 방은 잠깐 비어도(페이지 이동) 남겨 둔다. 스스로 나가서 빈 방은 바로 정리
+      if (!room.party || voluntary) { room.close(); this.rooms.delete(code); }
+    } else { room.broadcast(room.summary()); room.broadcastGame(); }
   }
 
   heartbeat() {

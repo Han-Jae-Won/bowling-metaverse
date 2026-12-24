@@ -22,6 +22,20 @@ PC나 TV에서 3D 게임 화면을 열고, 각자 휴대폰을 **게임패드(�
 - 알 +1, 황금 딱정벌레 +3 마디. 담·기둥·다른 뱀 몸에 머리를 박으면 탈락하고 몸이 조각으로 흩어져요. 3초 뒤 다시 시작(2초간 다른 뱀 통과).
 - 화면: `snake.html`. 규칙 `src/party/snake.js`, 정원 배치 `public/snake-world.js`, 3D `public/snake.js`(마디를 곡선 튜브로 이어 비늘 무늬를 입힘).
 
+## 너구리 도둑 찾기
+- 혼자서도 할 수 있어요(4명보다 적으면 로봇이 채워요). 모두 먹이를 공동 창고에 모으는데, 한 명은 몰래 빼돌리는 도둑이에요. 정체는 **각자 휴대폰에만** 떠요.
+- 창고 앞에서 **A 넣기**, **B 몰래 하기**(도둑은 빼돌리기, 식구는 남은 먹이 세어 보기). 30초마다 창고 점검에서 사라진 수가 공개돼요.
+- 90초 뒤 휴대폰으로 투표. 도둑은 6개 이상 빼돌리고 들키지 않으면 이겨요.
+- 화면 `thief.html`(너구리 게임 화면을 같이 씀), 규칙 `src/party/thief.js`, 숫자 `public/raccoon-world.js`의 `THIEF`.
+
+## 내 패는 내 폰에 (포커·원카드·마작)
+- 큰 화면에는 뒷면만 나오고, 앞면은 자기 휴대폰에서만 보여요. 카드를 눌러 고르고, 고른 카드를 한 번 더 누르거나 버튼으로 내요. "가리기"로 옆 사람 눈을 피할 수 있어요.
+- 키보드로 하는 사람의 패는 그 화면에 보여요. 여럿이 한 화면을 볼 때는 휴대폰으로 하세요.
+
+## 파티 모드
+- `party.html`에서 QR을 한 번만 찍으면 게임 5개를 이어서 해요. 매번 후보 4개 중 하나를 휴대폰으로 투표해 고르고, 등수 점수(10·7·5·4·3·2·1)를 더해 우승자를 가려요.
+- 한 게임이 4분 30초를 넘기면 그때 순위로 끝내요. 진행 `src/party-mode.js`, 화면 `public/party-overlay.js`, 후보 사진 `public/thumbs/`.
+
 ## 소리
 `public/sound.js`가 Web Audio로 효과음, 배경 음악, 분위기음을 합성해요(파일 없음). 기본으로 켜져 있고, 브라우저 규칙상 게임 화면을 한 번 클릭해야 소리가 나요.
 
@@ -40,6 +54,9 @@ npm start
 | `server.js` | 정적 파일, WebSocket `/ws`, QR(`/qr.svg`), three.js 제공(`/vendor/…`) |
 | `src/rooms.js` | 방(4글자 코드)과 메시지 프로토콜. 맨 위 주석에 메시지 목록 |
 | `src/party/base.js` | 게임 공통 흐름: 대기실 → 3초 카운트다운 → 게임 → 결과, 재접속 이어받기 |
+| `src/party-mode.js` | 파티 모드 진행(투표, 점수 합산). 방의 게임만 바꿔 끼우고 휴대폰 연결은 유지 |
+| `src/profile.js`, `src/profile-db.js` | 레벨·코인·랭킹. `DATABASE_URL`이 있으면 Postgres, 없으면 파일 |
+| `public/hand.js` | 휴대폰의 손패, 도둑 정체·투표, 파티 투표 화면 |
 | `src/party/raccoon.js` | 너구리 게임 규칙. 서버가 50ms마다 움직임·먹기·개 AI를 계산(서버가 정답) |
 | `public/raccoon-world.js` | 마당 배치(나무·바위·쓰레기통)와 규칙 숫자. 서버와 화면이 같이 씀 |
 | `public/raccoon.html/.js/.css` | 3D 게임 화면(three.js). 받은 위치를 부드럽게 이어 그림 |
@@ -54,6 +71,8 @@ npm start
 
 ### 새 게임 추가
 `src/party/base.js`의 `PartyGame`을 상속해 `src/party/<이름>.js`를 만들고 `src/party/index.js`에 등록, 화면은 `public/<이름>.html`. 휴대폰은 같은 게임패드를 써요.
+한 사람에게만 보여 줄 정보는 `secret(c)`에서 돌려주면 그 사람 휴대폰에만 가요. 모두에게 가는 스냅샷에는 넣지 마세요. 휴대폰 화면은 `public/hand.js`에 `ui` 이름으로 추가하고, 터치는 `act` 메시지로 받아요.
+파티 후보로 넣으려면 `src/party-mode.js`의 `POOL`과 `public/thumbs/<이름>.jpg`를 추가해요.
 
 ## 배포 (Render)
 `render.yaml` 블루프린트. main에 머지하면 자동 배포돼요. 클라우드에서는 앞단이 HTTPS를 해 주므로 `HTTPS_PORT=0`.
@@ -61,8 +80,10 @@ npm start
 ## 환경 변수
 - `PORT` HTTP 포트(기본 3000)
 - `HTTPS_PORT` 자체 서명 HTTPS 포트(기본 3443, 0이면 끔)
+- `DATABASE_URL` 레벨·코인·랭킹을 보관할 Postgres 주소. 비워 두면 파일에 저장하는데, Render 무료 서버는 쉬거나 다시 배포할 때 파일이 지워져요. 표는 서버가 알아서 만들어요. 주소에는 비밀번호가 들어 있으니 저장소에 올리지 말고 Render의 Environment에만 넣으세요.
 
 ## 테스트
 ```bash
 npm test
 ```
+진짜 Postgres 저장 테스트는 `TEST_DATABASE_URL`을 줬을 때만 돌아요.

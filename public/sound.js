@@ -46,6 +46,7 @@ export function createSound(game, button) {
   // 아직 소리를 못 켰으면 화면 아래에 안내(휴대폰으로 시작하면 이 화면은 눌린 적이 없을 수 있음)
   const hint = document.createElement('div');
   hint.textContent = '🔊 화면을 한 번 클릭하면 소리가 켜져요';
+  hint.className = 'sound-hint';
   hint.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);padding:7px 14px;border-radius:999px;background:rgba(8,12,18,.7);color:#e2e8f0;font:600 14px system-ui,sans-serif;z-index:20;cursor:pointer;border:1px solid rgba(255,255,255,.15)';
   if (on) document.body.appendChild(hint);
   function unlock() {
@@ -318,6 +319,7 @@ export function createSound(game, button) {
     blokus: 'ice',
     bomber: 'tank',
     onecard: 'casino',
+    party: 'yut',
     poker: 'casino',
     mahjong: 'alggagi',
     darts: 'casino',

@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>모션 메타버스 — 3D 멀티플레이 게임 포털 (46종)</title>
+  <title>모션 메타버스 — 3D 멀티플레이 게임 포털 (47종)</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body class="home">
   <header class="hero">
     <div>
-      <h1>🎮 모션 메타버스 3D <span class="total-badge">46종</span></h1>
+      <h1>🎮 모션 메타버스 3D <span class="total-badge">47종</span></h1>
       <p>PC/TV에서 3D 게임방을 만들고 <b>휴대폰 조이스틱(8방향·360°)</b> 또는 <b>PC 키보드</b>로 바로 즐기세요. 혼자여도 NPC와 바로 플레이할 수 있어요.</p>
     </div>
     <div class="hero-actions">
@@ -23,6 +23,12 @@
 
   <section id="profileBar" class="profile-bar"></section>
   <div id="profileModal" class="profile-modal hidden"></div>
+
+  <a class="party-banner" href="party.html">
+    <span class="pb-tx"><b>파티 모드</b><small>QR 한 번으로 게임 5개를 이어서. 다음 게임은 투표로, 우승은 합산 점수로.</small></span>
+    <span class="pb-go">파티 열기</span>
+  </a>
+  <div class="rooms-strip party-rooms" id="rooms-party"></div>
 
   <nav class="genre-tabs" id="genreTabs" aria-label="장르별 필터"></nav>
   <div class="live-status"><span id="roomCount">실시간 게임방 조회 중…</span></div>
@@ -113,6 +119,7 @@
         id: 'action', icon: '🦝', title: '클래식 3D 액션 파티',
         games: [
           { kind: 'raccoon', icon: '🦝', title: '너구리 야식 대작전', desc: '달빛 마당에서 먹이를 모으고 쓰레기통을 털며 마당 개를 피하세요!' },
+          { kind: 'thief', icon: '🕵️', title: '너구리 도둑 찾기', desc: '한 마리는 창고를 터는 도둑! 정체는 각자 폰에만, 마지막에 투표로 찾아내요.' },
           { kind: 'tank', icon: '🛡️', title: '강철 포격전', desc: '해 질 녘 사막 기지 탱크전! 벽 반사 포탄과 연쇄 폭발 지뢰.' },
           { kind: 'snake', icon: '🐍', title: '뱀 대결', desc: '새벽 이끼 정원 뱀 대결! 먹고 길어지고 독으로 상대를 마비.' },
         ],
@@ -184,7 +191,7 @@
         .then((r) => r.json())
         .then(({ rooms }) => {
           const byKind = new Map();
-          for (const k of ALL_KINDS) byKind.set(k, []);
+          for (const k of [...ALL_KINDS, 'party']) byKind.set(k, []);
           for (const r of rooms || []) {
             if (!byKind.has(r.kind)) byKind.set(r.kind, []);
             byKind.get(r.kind).push(r);

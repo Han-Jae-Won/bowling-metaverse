@@ -283,7 +283,7 @@ class TankGame extends PartyGame {
   tickMines(now) {
     for (let i = this.mines.length - 1; i >= 0; i--) {
       const m = this.mines[i];
-      if (now < m.armAt) continue;
+      if (!m || now < m.armAt) continue; // 연쇄 폭발로 이미 없어진 지뢰
       if (!this.cards.some((c) => c.alive && Math.hypot(c.x - m.x, c.z - m.z) < R.MINE_TRIGGER + R.TANK_R * 0.4)) continue;
       this.mines.splice(i, 1);
       this.blast(m, now, m.o);

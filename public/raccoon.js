@@ -15,12 +15,15 @@ import {
 } from './viewer-common.js';
 
 const W = window.RaccoonWorld;
+// 같은 마당을 쓰는 화면: raccoon(야식 대작전) · thief(도둑 찾기) · party(파티 모드 대기실)
+const KIND = window.RACCOON_KIND || 'raccoon';
+const THIEF = KIND === 'thief';
 const params = new URLSearchParams(location.search);
 const LOW = isLowQuality(params);
 const rnd = makeRnd(7);
 
 // ======================= 렌더러, 장면 =======================
-const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: 1.3 });
+const renderer = createRenderer({ canvas: $('cv'), low: LOW, exposure: KIND === 'thief' ? 2.1 : 1.3 });
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0x0b1422, 0.026);
@@ -730,7 +733,7 @@ function sync(g) {
     if (g.phase === 'lobby') { r.tx = (i - (g.players.length - 1) / 2) * 1.6; r.tz = 9.5; r.th = Math.PI * 0 + 0.0; }
     else { r.tx = p.x; r.tz = p.z; r.th = p.h; }
     lead(r, g.now);
-    r.label.innerHTML = `<i style="background:${col}"></i>${esc(p.name)}${g.phase !== 'lobby' ? ` · ${p.score}` : ''}`;
+    r.label.innerHTML = `<i style="background:${col}"></i>${esc(p.name)}${g.phase !== 'lobby' ? ` · ${THIEF ? thiefTag(p, g) : p.score}` : ''}`;
     r.root.visible = p.connected || g.phase !== 'lobby';
   });
   for (const [k, r] of racc) if (!seen.has(k)) { scene.remove(r.root); r.label.remove(); racc.delete(k); }
@@ -744,14 +747,69 @@ function sync(g) {
   // 쓰레기통
   (g.cans || []).forEach((k, i) => { if (cans[i]) cans[i].knocked = !!k; });
   if (g.dog) { dog.tx = g.dog.x; dog.tz = g.dog.z; dog.th = g.dog.h; dog.mode = g.dog.mode; dog.v = g.dog.v; lead(dog, g.now); }
+  if (THIEF) syncThief(g);
   session.renderUI(g);
+}
+
+// ======================= 도둑 찾기: 창고와 점검·투표·공개 패널 =======================
+function buildStore() {
+  const root = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ roughness: 0.85, map: canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#7a5836'; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 2) { g.strokeStyle = `rgba(40,24,10,${0.05 + Math.random() * 0.16})`; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(w * 0.3, y + Math.random() * 5, w * 0.6, y - Math.random() * 5, w, y); g.stroke(); }
+    speckle(g, w, h, 1800, ['rgba(30,18,8,.35)', 'rgba(200,160,110,.18)'], [1, 3]);
+  }) });
+  const iron = new THREE.MeshStandardMaterial({ color: 0x3b3d40, roughness: 0.5, metalness: 0.8 });
+  const box = (w, h, d, x, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; root.add(b); return b; };
+  // 널빤지 궤짝: 옆면 판자 3단 + 모서리 기둥 + 쇠띠
+  for (let i = 0; i < 3; i++) {
+    const y = 0.13 + i * 0.24;
+    box(1.24, 0.22, 0.05, 0, y, 0.42, wood); box(1.24, 0.22, 0.05, 0, y, -0.42, wood);
+    box(0.05, 0.22, 0.84, 0.62, y, 0, wood); box(0.05, 0.22, 0.84, -0.62, y, 0, wood);
+  }
+  for (const x of [-0.62, 0.62]) for (const z of [-0.42, 0.42]) box(0.1, 0.78, 0.1, x, 0.39, z, wood);
+  for (const x of [-0.36, 0.36]) box(0.07, 0.74, 0.02, x, 0.37, 0.455, iron);
+  box(1.2, 0.04, 0.8, 0, 0.5, 0, new THREE.MeshStandardMaterial({ color: 0x20160c, roughness: 1 }));
+  const lid = box(1.34, 0.07, 0.94, 0, 0.98, -0.62, wood); lid.rotation.x = -1.15;
+  // 안에 담긴 먹이(장식. 실제 개수는 비밀이라 늘 같은 모양)
+  for (let i = 0; i < 9; i++) {
+    const a = new THREE.Mesh(foodGeo.apple, i % 3 ? foodMat.apple : foodMat.corn);
+    a.position.set((i % 3 - 1) * 0.32 + (i % 2) * 0.08, 0.6 + (i % 4) * 0.02, (Math.floor(i / 3) - 1) * 0.22); a.scale.setScalar(1.15); a.castShadow = true; root.add(a);
+  }
+  const lamp = new THREE.PointLight(0xffb566, 9, 7, 1.7); lamp.position.set(0, 1.7, 0.5); root.add(lamp);
+  // 넣기·몰래 할 수 있는 거리
+  const ring = new THREE.Mesh(new THREE.RingGeometry(W.STORE.r + W.THIEF.STORE_DIST - 0.05, W.STORE.r + W.THIEF.STORE_DIST, 72), new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.32, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; root.add(ring);
+  root.position.set(W.STORE.x, 0, W.STORE.z);
+  scene.add(root);
+  return { root, bump: 0 };
+}
+const store = THIEF ? buildStore() : null;
+const checkEl = document.getElementById('check'), stageEl = document.getElementById('stage');
+const thiefTag = (p, g) => (g.stage === 'vote' ? (p.voted ? '투표함' : '고민 중') : g.stage === 'reveal' ? `${p.score}점` : p.carry ? `먹이 ${p.carry}` : '빈손');
+let stageHtml = '';
+function syncThief(g) {
+  const c = g.check;
+  checkEl.classList.toggle('hidden', !c || g.phase !== 'play');
+  if (c) checkEl.innerHTML = `<b>${c.n}번째 창고 점검</b><span>넣은 먹이 <i>${c.stored}</i></span><span>남은 먹이 <i>${c.left}</i></span><span class="${c.missing ? 'bad' : ''}">사라진 먹이 <i>${c.missing}</i></span>`;
+  let html = '';
+  if (g.phase === 'play' && g.stage === 'vote') {
+    const n = g.players.filter((p) => p.voted).length;
+    html = `<h2>누가 도둑일까요?</h2><p>이야기를 나누고 휴대폰에서 고르세요 · ${n}/${g.players.length}마리 투표</p>`;
+  } else if (g.phase === 'play' && g.stage === 'reveal' && g.outcome) {
+    const o = g.outcome;
+    html = `<h2>도둑은 ${esc(o.thief)}</h2><p>${o.ran ? '게임 도중에 도망쳤어요' : `먹이 ${o.stolen}개를 빼돌렸고, ${o.caught ? '들켰어요' : '안 들켰어요'}`}</p>
+      <ul>${o.tally.map((v) => `<li>${esc(v.name)} <b>${v.n}표</b></li>`).join('')}</ul>`;
+  }
+  stageEl.classList.toggle('hidden', !html);
+  if (html !== stageHtml) { stageHtml = html; stageEl.innerHTML = html; }
 }
 
 // ======================= 네트워크, 효과, 소리, 화면 UI =======================
 const sound = createSound('raccoon', $('soundBtn'));
 const sfx = (name, x) => sound.sfx(name, x == null ? {} : { pan: x / 18 });
 const session = createViewerSession({
-  gameKind: 'raccoon',
+  gameKind: KIND,
   params,
   colorOf,
   sound,
@@ -767,16 +825,20 @@ function onFx(m) {
   const r = m.player && racc.get(m.player);
   if (m.fx === 'eat') {
     if (r) r.eatT = clock.getElapsed();
-    popAt(m.x, 0.9, m.z, `+${m.pts}`, m.pts >= 3 ? 'big' : '');
+    popAt(m.x, 0.9, m.z, THIEF ? '줍기' : `+${m.pts}`, !THIEF && m.pts >= 3 ? 'big' : '');
     sfx(m.pts >= 3 ? 'eatBig' : 'eat', m.x);
   } else if (m.fx === 'bark') {
     popAt(dog.x, 1.4, dog.z, '멍! 멍!', '', { follow: dog, followY: 1.5, duration: 1000, className: 'bark' });
     sfx('bark', dog.x);
   } else if (m.fx === 'caught') {
     if (r) popAt(r.x, 1.0, r.z, m.lost ? `-${m.lost}` : '앗!', 'bad');
-    banner(`🐕 ${esc(m.name)} 잡혔다!${m.lost ? ` -${m.lost}점` : ''}`, 1800);
+    banner(`🐕 ${esc(m.name)} 잡혔다!${m.lost ? (THIEF ? ` 먹이 ${m.lost}개를 떨어뜨렸어요` : ` -${m.lost}점`) : ''}`, 1800);
     sfx('hurt', r ? r.x : 0);
   } else if (m.fx === 'spill') { sfx('spill', W.CANS[m.can] ? W.CANS[m.can].x : 0); }
+  else if (m.fx === 'store') { popAt(W.STORE.x, 1.5, W.STORE.z, `+${m.n}`, 'big'); store.bump = 1; sfx('crate', 0); }
+  else if (m.fx === 'check') { banner(m.fresh > 0 ? `창고 점검: 먹이 ${m.fresh}개가 사라졌어요!` : '창고 점검: 이번엔 사라진 먹이가 없어요', 4500); sfx(m.fresh > 0 ? 'hurt' : 'repair'); }
+  else if (m.fx === 'voteStart') sfx('riichiGong');
+  else if (m.fx === 'reveal') sfx(m.caught ? 'mahjongFanfare' : 'die');
   else if (m.fx === 'dash') { sfx('dash', r ? r.x : 0); }
 }
 
@@ -794,8 +856,14 @@ function updateCamera(dt, t) {
     const a = Math.sin(t * 0.12) * 0.5;
     look.set(0, 0.4, 8.5);
     want.set(Math.sin(a) * 5.5, 2.2, 8.5 + Math.cos(a) * 5.5);
+  } else if (THIEF && g.outcome && racc.get(g.outcome.thiefId)) {
+    // 정체 공개: 도둑에게 다가간다
+    const r = racc.get(g.outcome.thiefId);
+    look.set(r.x, 0.45, r.z);
+    want.set(r.x + Math.sin(t * 0.25) * 1.2, 2.5, r.z + 3.6);
   } else {
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    if (THIEF) { minX = maxX = W.STORE.x; minZ = maxZ = W.STORE.z; } // 창고는 늘 보이게
     for (const r of live) { minX = Math.min(minX, r.x); maxX = Math.max(maxX, r.x); minZ = Math.min(minZ, r.z); maxZ = Math.max(maxZ, r.z); }
     const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
     const spread = Math.max(maxX - minX, (maxZ - minZ) * 1.4);
@@ -897,6 +965,11 @@ function loop() {
     c.lid.position.set(c.t * 1.05, 0.85 - c.t * 0.82, c.t * 0.35);
     c.lid.rotation.x = c.t * 1.4;
     c.junk.visible = c.t > 0.5;
+  }
+
+  if (store) {
+    store.bump = Math.max(0, (store.bump || 0) - dt * 3.5);
+    store.root.scale.set(1 + store.bump * 0.06, 1 - store.bump * 0.08, 1 + store.bump * 0.06);
   }
 
   updateCamera(dt, t);

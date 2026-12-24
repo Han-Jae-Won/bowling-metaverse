@@ -391,6 +391,38 @@ export function createTabletopViewer(kind) {
 
   let game = null;
   let shake = 0;
+  let mine = null; // 이 화면에서 키보드로 참가한 사람의 손패(private)
+  const seatTags = []; // 자리 이름표 { el, v }
+
+  /**
+   * 여럿이 할 때: 손패는 각자 휴대폰에만 있으니 큰 화면에는 엎어 놓은 카드와 이름만 보여준다.
+   * seats = [{ name, count, cur, out, faces, note }] (faces가 있으면 공개된 패)
+   */
+  function drawSeats(seats, z) {
+    const width = 14, slot = width / seats.length;
+    seats.forEach((s, i) => {
+      const cx = (i - (seats.length - 1) / 2) * slot;
+      const n = Math.min(s.count, kind === 'mahjong' ? 13 : 8);
+      const cw = kind === 'mahjong' ? 0.76 : 1.18;
+      const lap = kind === 'mahjong' ? 1.06 : n > 2 ? 0.34 : 1.04; // 한 장마다 옆으로 옮기는 비율(카드는 겹치고 패는 나란히)
+      const scale = Math.min(1, (slot * 0.9) / (cw * Math.max(2.1, 1 + (n - 1) * lap)));
+      const step = cw * scale * lap;
+      for (let k = 0; k < n; k++) {
+        const face = s.faces && s.faces[k];
+        const m = kind === 'mahjong' ? makeMahjongMesh('5z') : makeCardMesh(face || null, !!face);
+        m.scale.setScalar(scale);
+        m.position.set(cx + (k - (n - 1) / 2) * step, (s.cur ? 0.62 : 0.4) + k * 0.012, z);
+        m.rotation.x = kind === 'mahjong' ? Math.PI + 0.25 : 0.42;
+        if (!face && kind !== 'mahjong') m.rotation.y = (k - (n - 1) / 2) * -0.03;
+        cardStageGroup.add(m);
+      }
+      const el = document.createElement('div');
+      el.className = `seat-tag${s.cur ? ' cur' : ''}${s.out ? ' out' : ''}`;
+      el.innerHTML = `<b>${esc(s.name)}</b><span>${esc(s.note)}</span>`;
+      document.getElementById('labels').appendChild(el);
+      seatTags.push({ el, v: new THREE.Vector3(cx, 0.2, z + 1.25) });
+    });
+  }
 
   function sync(g) {
     game = g;
@@ -468,6 +500,9 @@ export function createTabletopViewer(kind) {
       // 카드/마작 테이블 동적 재구성 (저빈도 턴제이므로 깨끗하게 갱신)
       while (cardStageGroup.children.length) cardStageGroup.remove(cardStageGroup.children[0]);
       selectedCardMesh = null;
+      for (const s of seatTags.splice(0)) s.el.remove();
+      const live = g.phase === 'play';
+      const own = live && mine && mine.ui === kind ? mine : null; // 키보드 참가자의 패
 
       if (kind === 'onecard') {
         // 중앙 덱 + 버린 카드
@@ -477,9 +512,11 @@ export function createTabletopViewer(kind) {
           const top = makeCardMesh(g.topCard, false); top.position.set(1.2, 0.12, -0.5);
           cardStageGroup.add(top);
         }
-        const hand = g.viewHand || [];
+        const hand = own ? own.hand : g.viewHand || [];
+        const cursor = own ? own.cursor : g.viewCursor;
+        if (live && !g.viewHand) drawSeats(g.players.map((p) => ({ name: p.name, count: p.cardCount, cur: p.myTurn, out: p.out, note: p.out ? '탈락' : `${p.cardCount}장` })), own ? -4.3 : 3.5);
         hand.forEach((c, i) => {
-          const sel = i === g.viewCursor;
+          const sel = i === cursor;
           const m = makeCardMesh(c, sel);
           const x = (i - (hand.length - 1) / 2) * Math.min(1.3, 12 / Math.max(1, hand.length));
           m.position.set(x, sel ? 1.2 : 0.65, 4.4);
@@ -500,7 +537,10 @@ export function createTabletopViewer(kind) {
           ch.position.set((s - chipStacks / 2) * 0.85, 0.18, 1.3);
           cardStageGroup.add(ch);
         }
-        (g.viewHole || []).forEach((c, i) => {
+        if (live && (!g.viewHole || g.reveal)) {
+          drawSeats(g.players.map((p) => ({ name: p.name, count: p.holeCount, faces: p.hole, cur: p.myTurn && !g.reveal, out: p.folded, note: p.folded ? '폴드' : g.reveal && p.bestHand ? p.bestHand : `${p.chips}칩` })), own && !g.reveal ? -4.3 : 3.5);
+        }
+        if (!g.reveal) (own ? own.hand : g.viewHole || []).forEach((c, i) => {
           const m = makeCardMesh(c, true);
           m.position.set((i - 0.5) * 1.65, 0.9, 4.4);
           m.rotation.x = 0.72;
@@ -521,9 +561,11 @@ export function createTabletopViewer(kind) {
           });
           cardStageGroup.add(grp);
         });
-        const hand = g.viewHand || [];
+        const hand = own ? own.hand : g.viewHand || [];
+        const cursor = own ? own.cursor : g.viewCursor;
+        if (live && !g.viewHand) drawSeats((g.seats || []).map((s) => ({ name: s.name, count: s.count, cur: s.id === g.currentId, note: `${s.wind} · ${s.score}점${s.riichi ? ' · 리치' : ''}` })), own ? -5.8 : 5.0);
         hand.forEach((t, i) => {
-          const sel = i === g.viewCursor;
+          const sel = i === cursor;
           const m = makeMahjongMesh(t, sel);
           m.position.set((i - (hand.length - 1) / 2) * 0.84, sel ? 1.1 : 0.65, 5.6);
           m.rotation.x = 0.85;
@@ -551,6 +593,7 @@ export function createTabletopViewer(kind) {
     sfx,
     onSync: sync,
     onFx,
+    onPrivate: (d) => { mine = d; if (game) sync(game); },
     formatResult: (p) => p.scoreText || `${p.score}점`,
     musicLevels: [0.15, 0.24],
   });
@@ -623,6 +666,7 @@ export function createTabletopViewer(kind) {
   const { composer } = createComposer({ renderer, scene, camera, bloom: [0.12, 0.3, 0.98], fov: [56, 44] });
   const camPos = playCam.clone();
   const clock = new THREE.Timer();
+  const tagV = new THREE.Vector3();
 
   function loop() {
     clock.update();
@@ -693,6 +737,11 @@ export function createTabletopViewer(kind) {
     }
     camera.lookAt(playTarget);
 
+    for (const s of seatTags) {
+      tagV.copy(s.v).project(camera);
+      s.el.style.left = `${(tagV.x * 0.5 + 0.5) * innerWidth}px`;
+      s.el.style.top = `${(-tagV.y * 0.5 + 0.5) * innerHeight}px`;
+    }
     session.projectPops(camera, innerWidth, innerHeight);
     session.tickHUD(game);
     composer.render(dt);

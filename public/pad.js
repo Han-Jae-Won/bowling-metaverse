@@ -7,6 +7,8 @@
 
   let net = null, myId = null, game = null, wasHot = false, wakeLock = null;
   const buzz = (ms) => { if (navigator.vibrate) navigator.vibrate(ms); };
+  const handUi = createHandUI({ root: $('hand'), partyRoot: $('party'), controls: document.querySelector('.controls'), send: (m) => net && net.send(m), buzz });
+  let myName = '';
   let padCtx = null;
   function tapSfx(freq = 560, dur = 0.045) {
     if (localStorage.getItem('sound.on') === '0') return;
@@ -145,6 +147,7 @@
     myId = null;
     game = null;
     wasHot = false;
+    handUi.reset();
     releaseAwake();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     if (location.search.includes('room=')) {
@@ -343,9 +346,12 @@
   function onMessage(msg) {
     if (msg.type === 'welcome') {
       myId = msg.id;
+      myName = msg.name;
       $('nameLabel').textContent = msg.name;
       if (msg.game) onGame(msg.game);
     } else if (msg.type === 'game') onGame(msg.game);
+    else if (msg.type === 'private') { handUi.setPrivate(msg.data); if (game) onGame(game); }
+    else if (msg.type === 'party') { handUi.setParty(msg.party, myName); if (game) onGame(game); }
     else if (msg.type === 'rewards') {
       const rw = msg.rewards && msg.rewards[myId];
       if (rw) {
@@ -377,11 +383,13 @@
     const idx = g.players.findIndex((p) => p.id === myId);
     const me = g.players[idx];
     if (!me) return;
+    handUi.setGame(g, myName);
+    const priv = handUi.private, party = handUi.party;
     $('myColor').style.background = (me.cosmetics && me.cosmetics.color) || COLORS[idx % COLORS.length];
     const scoreText = me.scoreText || `${me.score}점`;
     const lvTag = me.level ? `${me.tier ? me.tier.icon : ''}Lv.${me.level} · ` : '';
     $('score').textContent = `${lvTag}${scoreText}${me.place ? ` · ${me.place}등` : ''}`;
-    const p = g.phase === 'countdown' ? `시작까지 ${Math.max(1, Math.ceil((g.countdownTo - g.now) / 1000))}초…` : me.prompt;
+    const p = g.phase === 'countdown' ? `시작까지 ${Math.max(1, Math.ceil((g.countdownTo - g.now) / 1000))}초…` : (priv && priv.prompt) || (priv && priv.hand && g.phase === 'play' && priv.myTurn ? '내 차례예요' : null) || (party && party.stage === 'game' && g.phase === 'lobby' ? '곧 시작해요. 큰 화면에서 규칙을 봐요' : me.prompt);
     if ($('prompt').textContent !== p) $('prompt').textContent = p;
     const hot = !!me.hot && g.phase === 'play';
     $('prompt').classList.toggle('hot', hot);
@@ -389,9 +397,9 @@
     wasHot = hot;
     $('startBtn').classList.toggle('hidden', !(g.phase === 'lobby' || g.phase === 'result'));
     const humans = g.players.filter((p) => p.connected && !p.bot).length;
-    $('startBtn').textContent = g.phase === 'result' ? '▶ 한 판 더' : humans === 1 ? '▶ NPC와 시작' : '▶ 시작';
+    $('startBtn').textContent = party && party.stage === 'game' ? '▶ 바로 시작' : party && g.phase === 'result' ? '▶ 합산 순위' : g.phase === 'result' ? '▶ 한 판 더' : humans === 1 ? '▶ NPC와 시작' : '▶ 시작';
     const coolA = me.coolA != null ? me.coolA : ((me.dashIn || 0) / 1800);
-    const coolB = me.coolB != null ? me.coolB : 0;
+    const coolB = priv && priv.coolB != null ? priv.coolB : me.coolB != null ? me.coolB : 0;
     $('coolA').style.height = `${Math.max(0, Math.min(100, coolA * 100))}%`;
     $('coolB').style.height = `${Math.max(0, Math.min(100, coolB * 100))}%`;
   }

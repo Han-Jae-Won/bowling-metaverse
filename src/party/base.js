@@ -206,6 +206,11 @@ class PartyGame {
   scoreText(c) { return `${c.score}점`; }
   playerExtra() { return {}; }
   snapshotExtra() { return {}; }
+  /**
+   * 이 플레이어의 휴대폰에만 보낼 내용(손패, 정체 등). 없으면 null.
+   * snapshot()은 방 전체가 받으므로 숨겨야 하는 것은 반드시 여기로만 내보낸다.
+   */
+  secret() { return null; }
 }
 
 module.exports = { PartyGame, COUNTDOWN_MS };

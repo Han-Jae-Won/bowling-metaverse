@@ -9,6 +9,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { createPartyOverlay } from './party-overlay.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const COLORS = [
@@ -144,6 +145,7 @@ export function createViewerSession({
   formatResult,
   musicLevels = [0.22, 0.32],
   hasFeed = false,
+  onPrivate = () => {}, // 이 화면에서 키보드로 참가한 사람의 손패·정체
 }) {
   let bannerT = null;
   let lastPhase = null, lastCount = 0;
@@ -189,6 +191,8 @@ export function createViewerSession({
   }
 
   let myRoom = '';
+  let party = null;   // 파티 모드 상태(아니면 null)
+  let moving = false; // 파티 모드에서 다음 게임 페이지로 옮겨 가는 중
 
   const net = new window.Net({
     role: 'viewer',
@@ -210,6 +214,21 @@ export function createViewerSession({
           .catch(() => {});
         if (m.game) { currentGame = m.game; onSync(m.game); }
         refreshOpenRooms();
+        // 파티 모드에서 다음 게임 페이지로 넘어왔으면 키보드 참가를 이어 간다
+        const kbKeep = sessionStorage.getItem('party.kb');
+        if (kbKeep !== null) {
+          sessionStorage.removeItem('party.kb');
+          const [code, nm] = JSON.parse(kbKeep);
+          if (code === m.room && !kbNet) joinKeyboard(nm);
+        }
+      } else if (m.type === 'party') {
+        party = m.party;
+        partyUi.update(party);
+        if (currentGame) renderUI(currentGame);
+      } else if (m.type === 'goto') {
+        if (kbNet) sessionStorage.setItem('party.kb', JSON.stringify([myRoom, kbName]));
+        moving = true;
+        location.replace(`${m.kind}.html?room=${encodeURIComponent(myRoom)}`);
       } else if (m.type === 'game') {
         currentGame = m.game;
         try {
@@ -229,6 +248,7 @@ export function createViewerSession({
   net.connect();
 
   // ---------- 조작 방식 선택 (휴대폰 조이스틱 / 키보드 직접 참가) ----------
+  let kbSecret = null, kbPeek = false;
   let kbNet = null, kbId = null, kbName = localStorage.getItem('bowl.name') || '';
   const kbKeys = new Set();
   const KB_DIR = {
@@ -249,6 +269,9 @@ export function createViewerSession({
   kbHud.className = 'kb-hud hidden';
   kbHud.innerHTML = `<span class="kb-who"></span><span class="kb-prompt"></span><span class="kb-keys"><kbd>WASD/방향키</kbd> <kbd>J/Space</kbd> <b class="ka">A</b> · <kbd>K/Shift</kbd> <b class="kb">B</b></span><button type="button" class="kb-leave">키보드 해제</button>`;
   document.body.appendChild(kbHud);
+  const kbRole = document.createElement('div');
+  kbRole.className = 'kb-role hidden';
+  document.body.appendChild(kbRole);
 
   // 로비 패널 안에 조작 선택 + 열린 방 목록 주입
   const joinInfo = document.querySelector('#lobby .join > div');
@@ -335,6 +358,7 @@ export function createViewerSession({
           kbId = m.id; kbName = m.name; paintKbHud(m.game);
           if (autoStart) { autoStart = false; kbNet.send({ type: 'start' }); }
         } else if (m.type === 'game') paintKbHud(m.game);
+        else if (m.type === 'private') { kbSecret = m.data; onPrivate(kbSecret); if (currentGame) paintKbHud(currentGame); }
         else if (m.type === 'error') banner(esc(m.message));
       },
     });
@@ -347,6 +371,8 @@ export function createViewerSession({
     const curKb = kbNet;
     kbNet = null;
     kbId = null;
+    kbSecret = null;
+    onPrivate(null);
     kbHud.classList.add('hidden');
     syncKbButtons();
     return curKb ? curKb.leaveAndClose(250) : Promise.resolve();
@@ -371,7 +397,14 @@ export function createViewerSession({
     }
     if (me) {
       kbHud.querySelector('.kb-who').textContent = `⌨️ ${me.name} (${me.scoreText || `${me.score}점`})`;
-      kbHud.querySelector('.kb-prompt').textContent = me.prompt || '';
+      kbHud.querySelector('.kb-prompt').textContent = (kbSecret && (kbSecret.kbPrompt || kbSecret.prompt)) || me.prompt || '';
+    }
+    // 정체 같은 비밀: 혼자면 그냥, 여럿이 같은 화면을 보면 Tab을 누르는 동안만
+    const role = kbSecret && kbSecret.role;
+    kbRole.classList.toggle('hidden', !role || g.phase !== 'play');
+    if (role) {
+      const open = kbPeek || g.players.filter((p) => p.connected && !p.bot).length === 1;
+      kbRole.textContent = open ? [kbSecret.role, kbSecret.goal, kbSecret.note].filter(Boolean).join(' · ') : 'Tab을 누르고 있으면 내 정체가 보여요';
     }
   }
 
@@ -394,11 +427,13 @@ export function createViewerSession({
       return;
     }
     if (!exitModal.classList.contains('hidden')) return;
+    if (e.code === 'Tab' && kbSecret && kbSecret.role) { kbPeek = true; paintKbHud(currentGame); e.preventDefault(); return; }
     if (!kbNet || e.target.tagName === 'INPUT' || e.repeat) return;
     if (KB_DIR[e.code]) { kbKeys.add(e.code); sendKbPad(); e.preventDefault(); }
     else if (e.code === 'KeyJ' || e.code === 'Space' || e.code === 'Enter') { kbNet.send({ type: 'button', b: 'A' }); e.preventDefault(); }
     else if (e.code === 'KeyK' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') { kbNet.send({ type: 'button', b: 'B' }); e.preventDefault(); }
   });
+  addEventListener('keyup', (e) => { if (e.code === 'Tab' && kbPeek) { kbPeek = false; paintKbHud(currentGame); } });
   addEventListener('keyup', (e) => { if (kbNet && kbKeys.delete(e.code)) sendKbPad(); });
 
   if (localStorage.getItem('bowl.inputChoice') === 'keyboard') setInputChoice('keyboard');
@@ -452,7 +487,7 @@ export function createViewerSession({
 
   // 휴대폰 뒤로가기/탭 닫기 시 소켓을 즉시 정리해 빈 방이 남지 않도록 처리
   addEventListener('pagehide', () => {
-    if (kbNet) { kbNet.send({ type: 'leave' }); kbNet.close(); kbNet = null; }
+    if (kbNet) { if (!moving) kbNet.send({ type: 'leave' }); kbNet.close(); kbNet = null; }
     if (net && !exiting) { net.close(); }
   });
 
@@ -466,11 +501,19 @@ export function createViewerSession({
     performExitToHome();
   }
 
+  // 파티 모드: 투표·합산 순위 화면. 키보드 참가자는 이 화면에서 바로 투표한다
+  const partyUi = createPartyOverlay({
+    send: (m) => net.send(m),
+    vote: (kind) => { if (kbNet) kbNet.send({ type: 'vote', kind }); return !!kbNet; },
+    serverNow: () => net.serverNow(),
+    onExit: () => exitToHome(null, true),
+  });
+
   $('startBtn').addEventListener('click', () => net.send({ type: 'start' }));
   $('newGame').addEventListener('click', () => {
     const inPlay = currentGame && (currentGame.phase === 'play' || currentGame.phase === 'countdown');
     if (inPlay) exitModal.classList.remove('hidden');
-    else net.send({ type: 'newGame' });
+    else if (!party || party.stage !== 'lobby') net.send({ type: 'newGame' });
   });
   if ($('exitGame')) {
     $('exitGame').textContent = '⌂ 나가기';
@@ -498,8 +541,9 @@ export function createViewerSession({
         }).join('')
       : '<span>참가자 대기 중 (혼자서도 NPC와 바로 시작 가능!)</span>';
     $('startBtn').disabled = !humans.length;
-    $('startBtn').textContent = humans.length === 1 ? '▶ NPC와 시작' : '▶ 시작';
-    if (npcStartBtn) npcStartBtn.classList.toggle('hidden', humans.length >= 2);
+    $('startBtn').textContent = party && party.stage === 'game' ? '▶ 바로 시작' : humans.length === 1 ? '▶ NPC와 시작' : '▶ 시작';
+    if (npcStartBtn) npcStartBtn.classList.toggle('hidden', humans.length >= 2 || (!!party && party.stage !== 'lobby'));
+    exitModal.querySelector('.lobby-btn').textContent = party ? '⏭ 이 게임 건너뛰기' : '↺ 대기실로';
 
     // 플레이어 + 별도 AI(bots/roster) 통합 점수판
     const existingIds = new Set(g.players.map((p) => p.id));
@@ -528,7 +572,7 @@ export function createViewerSession({
           : '';
         return `<li><div>${esc(p.name)} <b>${formatResult(p)}</b>${bonus}</div></li>`;
       }).join('');
-      const html = `<h2>${esc(headline)}</h2><ol>${rows}</ol><div class="result-actions"><button class="start" id="again">▶ 한 판 더</button><button class="sub" id="toLobby">↺ 대기실로</button><button class="sub exit" id="exitResult">나가기</button></div>`;
+      const html = `<h2>${esc(headline)}</h2><ol>${rows}</ol><div class="result-actions"><button class="start" id="again">${party ? '▶ 합산 순위 보기' : '▶ 한 판 더'}</button><button class="sub${party ? ' hidden' : ''}" id="toLobby">↺ 대기실로</button><button class="sub exit" id="exitResult">나가기</button></div>`;
       if (html !== lastResultHtml) {
         lastResultHtml = html;
         $('result').innerHTML = html;
@@ -552,6 +596,7 @@ export function createViewerSession({
   }
 
   function tickHUD(g) {
+    partyUi.tick();
     if (!g) return;
     const sNow = net.serverNow();
     if (g.endsAt && g.phase === 'play') {

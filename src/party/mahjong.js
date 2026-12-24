@@ -222,6 +222,8 @@ class MahjongGame extends PartyGame {
       }
     }
 
+    if (msg.type === 'act') return this.act(clientId, msg, now);
+
     const cur = this.currentCard();
     if (!cur || cur.clientId !== clientId || this.ronWindow) return;
 
@@ -241,18 +243,53 @@ class MahjongGame extends PartyGame {
       // 쯔모 화료 우선, 아니면 텐파이 시 리치 선언
       if (cur.hand.length === 14 && isWinningHand(cur.hand)) {
         this.declareWin(cur, null, true, null, now);
-      } else if (!cur.riichi && cur.hand.length === 14) {
-        const test13 = cur.hand.slice();
-        test13.splice(cur.cursor, 1);
-        if (isTenpai(test13)) {
-          cur.riichi = true;
-          cur.score -= 1000;
-          this.lastAction = `🔥 ${cur.name} 리치 선언!`;
-          this.emit({ type: 'fx', fx: 'riichi', player: cur.clientId, label: '🔥 리치!' });
-          this.discardTile(cur, cur.cursor, now);
-        }
-      }
+      } else this.declareRiichi(cur, cur.cursor, now);
     }
+  }
+
+  declareRiichi(cur, idx, now) {
+    if (cur.riichi || !this.riichiTiles(cur).includes(idx)) return;
+    cur.riichi = true;
+    cur.score -= 1000;
+    this.lastAction = `🔥 ${cur.name} 리치 선언!`;
+    this.emit({ type: 'fx', fx: 'riichi', player: cur.clientId, label: '🔥 리치!' });
+    this.discardTile(cur, idx, now);
+  }
+
+  /** 버리면 텐파이가 되는 패의 번호들(손패가 바뀔 때만 다시 계산) */
+  riichiTiles(c) {
+    if (c.hand.length !== 14) return [];
+    const key = c.hand.join('');
+    if (c.riichiKey !== key) {
+      const seen = new Map();
+      c.riichiKey = key;
+      c.riichiIdx = c.hand.map((_, i) => i).filter((i) => {
+        const t = c.hand[i];
+        if (!seen.has(t)) seen.set(t, isTenpai(c.hand.filter((_, j) => j !== i)));
+        return seen.get(t);
+      });
+    }
+    return c.riichiIdx;
+  }
+
+  /** 휴대폰 터치: select(고르기) · discard(버리기) · riichi · win(쯔모/론) */
+  act(clientId, msg, now) {
+    const idx = this.cards.findIndex((c) => c.clientId === clientId);
+    const me = this.cards[idx];
+    if (!me) return;
+    if (msg.a === 'select') {
+      if (me.hand[msg.i]) { me.cursor = msg.i; this.dirty = true; }
+      return;
+    }
+    if (this.ronWindow) {
+      if (msg.a === 'win' && this.ronWindow.winners.includes(idx)) this.declareWin(me, this.ronWindow.tile, false, this.cards[this.ronWindow.fromIdx], now);
+      return;
+    }
+    if (this.currentCard() !== me || me.hand.length !== 14) return;
+    if (msg.a === 'win') { if (isWinningHand(me.hand)) this.declareWin(me, null, true, null, now); return; }
+    if (!Number.isInteger(msg.i) || !me.hand[msg.i] || me.hand[msg.i] !== msg.k) return;
+    if (msg.a === 'discard') this.discardTile(me, msg.i, now);
+    else if (msg.a === 'riichi') this.declareRiichi(me, msg.i, now);
   }
 
   discardTile(cur, idx, now) {
@@ -271,7 +308,7 @@ class MahjongGame extends PartyGame {
       }
     });
     if (ronWinners.length) {
-      this.ronWindow = { tile, fromIdx: this.turnIdx, winners: ronWinners, until: now + 2600 };
+      this.ronWindow = { tile, fromIdx: this.turnIdx, winners: ronWinners, until: now + 4000 };
       this.lastAction = `⚡ 론(Ron) 찬스! (${tile})`;
       this.dirty = true;
       return;
@@ -355,15 +392,11 @@ class MahjongGame extends PartyGame {
   }
 
   prompt(c) {
-    const idx = this.cards.indexOf(c);
-    if (this.ronWindow && this.ronWindow.winners.includes(idx)) {
-      return { prompt: `⚡ 론(Ron) 가능!! 지금 B 버튼으로 화료하세요!`, hot: true };
-    }
+    // 모두가 받는 안내라 론·쯔모 가능 여부는 넣지 않는다(그건 secret으로)
     const cur = this.currentCard();
     if (cur === c) {
-      const canTsumo = c.hand.length === 14 && isWinningHand(c.hand);
       return {
-        prompt: canTsumo ? '🀄 쯔모 화료 가능!! B 버튼을 누르세요!' : `🀄 내 차례 (남은 패 ${this.wall.length}) · ◀▶선택 A버리기 B리치/화료`,
+        prompt: `🀄 내 차례 (남은 패 ${this.wall.length}) · ◀▶선택 A버리기 B리치/화료`,
         hot: true,
       };
     }
@@ -384,7 +417,7 @@ class MahjongGame extends PartyGame {
 
   snapshotExtra() {
     const cur = this.currentCard();
-    const human = (cur && !cur.bot) ? cur : (this.cards.find((x) => !x.bot) || cur);
+    const solo = this.active.length === 1 ? this.active[0] : null;
     return {
       tableMode: 'mahjong',
       roundNum: this.roundNum,
@@ -394,9 +427,28 @@ class MahjongGame extends PartyGame {
       currentName: cur ? cur.name : '',
       lastAction: this.lastAction,
       ronAlert: !!this.ronWindow,
-      viewHand: human ? human.hand : [],
-      viewCursor: human ? human.cursor : 0,
+      viewHand: solo ? solo.hand : null,
+      viewCursor: solo ? solo.cursor : 0,
       seats: this.cards.map((c) => ({ id: c.clientId, name: c.name, wind: WIND_NAMES[c.wind % 4], score: c.score, riichi: c.riichi, discards: c.discards, count: c.hand.length })),
+    };
+  }
+
+  secret(c) {
+    if (this.phase !== 'play' || !c.hand.length) return null;
+    const ron = !!this.ronWindow && this.ronWindow.winners.includes(this.cards.indexOf(c));
+    const myTurn = this.currentCard() === c && !this.ronWindow && !this.roundEndAt && c.hand.length === 14;
+    const tsumo = myTurn && !!isWinningHand(c.hand);
+    return {
+      ui: 'mahjong',
+      hand: c.hand,
+      drawn: c.hand.length === 14, // 맨 끝 패가 방금 뽑은 패
+      cursor: c.cursor,
+      myTurn,
+      riichi: c.riichi,
+      riichiIdx: myTurn && !c.riichi ? this.riichiTiles(c) : [],
+      win: ron ? 'ron' : tsumo ? 'tsumo' : null,
+      ronTile: ron ? this.ronWindow.tile : null,
+      prompt: ron ? '⚡ 론 가능! 지금 화료하세요' : tsumo ? '🀄 쯔모 화료 가능!' : undefined,
     };
   }
 }

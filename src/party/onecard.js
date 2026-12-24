@@ -101,9 +101,26 @@ class OneCardGame extends PartyGame {
   }
 
   input(clientId, msg) {
+    if (this.phase !== 'play') return;
+    if (msg.type === 'act' && msg.a === 'select') { // 휴대폰에서 카드 고르기(내 차례가 아니어도 됨)
+      const me = this.card(clientId);
+      if (me && me.hand[msg.i]) { me.cursor = msg.i; this.dirty = true; }
+      return;
+    }
     const cur = this.currentCard();
-    if (!cur || cur.clientId !== clientId || this.phase !== 'play') return;
+    if (!cur || cur.clientId !== clientId) return;
     const now = this.now();
+    if (msg.type === 'act') {
+      if (msg.a === 'draw') this.drawPenalty(cur, now);
+      else if (msg.a === 'play') {
+        // 번호와 카드가 모두 맞을 때만(그 사이 패가 바뀌었으면 무시)
+        const card = Number.isInteger(msg.i) ? cur.hand[msg.i] : null;
+        if (!card || card.s + card.r !== msg.k) return;
+        if (this.canPlay(card)) this.playCard(cur, msg.i, now, SUITS.includes(msg.suit) ? msg.suit : null);
+        else this.emit({ type: 'fx', fx: 'bad', player: cur.clientId });
+      }
+      return;
+    }
     if (msg.type === 'pad') {
       const x = Number(msg.x) || 0;
       if (Math.abs(x) > 0.45 && now >= cur.padCD && cur.hand.length > 0) {
@@ -123,7 +140,7 @@ class OneCardGame extends PartyGame {
     }
   }
 
-  playCard(cur, idx, now) {
+  playCard(cur, idx, now, wantSuit = null) {
     const card = cur.hand.splice(idx, 1)[0];
     this.discard.push(card);
     cur.cursor = Math.min(cur.cursor, Math.max(0, cur.hand.length - 1));
@@ -135,10 +152,10 @@ class OneCardGame extends PartyGame {
     if (card.r === '2') { this.attackStack += 2; this.activeSuit = card.s; this.lastAction = `${cur.name}: 2 공격! (+${this.attackStack}장)`; }
     else if (card.r === 'A') { this.attackStack += 3; this.activeSuit = card.s; this.lastAction = `${cur.name}: A 강력 공격! (+${this.attackStack}장)`; }
     else if (card.r === '7') {
-      // 가장 많이 가진 문양으로 변경
+      // 휴대폰에서 고른 문양, 없으면 가장 많이 가진 문양으로 변경
       const counts = { S: 0, H: 0, D: 0, C: 0 };
       for (const h of cur.hand) counts[h.s]++;
-      this.activeSuit = SUITS.reduce((a, b) => (counts[b] > counts[a] ? b : a), SUITS[(SUITS.indexOf(this.activeSuit) + 1) % 4]);
+      this.activeSuit = wantSuit || SUITS.reduce((a, b) => (counts[b] > counts[a] ? b : a), SUITS[(SUITS.indexOf(this.activeSuit) + 1) % 4]);
       this.lastAction = `${cur.name}: 7 문양 변경 → ${suitIcon(this.activeSuit)}`;
     } else if (card.r === 'J') { skip = 1; this.activeSuit = card.s; this.lastAction = `${cur.name}: J 점프!`; }
     else if (card.r === 'Q') { this.dir *= -1; this.activeSuit = card.s; this.lastAction = `${cur.name}: Q 방향 반전!`; }
@@ -202,9 +219,8 @@ class OneCardGame extends PartyGame {
     const cur = this.currentCard();
     if (!cur) return { prompt: '🃏 원카드 준비 중…', hot: false };
     if (cur === c) {
-      const sel = c.hand[c.cursor];
       const atk = this.attackStack > 0 ? ` ⚠️공격 +${this.attackStack}` : '';
-      return { prompt: `🃏 내 차례 (${sel ? suitIcon(sel.s) + sel.r : ''})${atk} · ◀▶선택 A내기 B뽑기`, hot: true };
+      return { prompt: `🃏 내 차례${atk} · ◀▶선택 A내기 B뽑기`, hot: true };
     }
     return { prompt: `🃏 ${cur.name} 차례 · 바닥 ${suitIcon(this.activeSuit)}${this.topCard().r}`, hot: false };
   }
@@ -215,8 +231,6 @@ class OneCardGame extends PartyGame {
   playerExtra(c) {
     return {
       cardCount: c.hand.length,
-      hand: !c.bot ? c.hand : null,
-      cursor: c.cursor,
       myTurn: this.currentCard() === c,
       out: c.out,
     };
@@ -224,6 +238,7 @@ class OneCardGame extends PartyGame {
 
   snapshotExtra() {
     const cur = this.currentCard();
+    const solo = this.active.length === 1 ? this.active[0] : null;
     return {
       tableMode: 'onecard',
       topCard: this.topCard(),
@@ -234,9 +249,25 @@ class OneCardGame extends PartyGame {
       currentId: cur ? cur.clientId : null,
       currentName: cur ? cur.name : '',
       lastAction: this.lastAction,
-      // 화면에 보여줄 현재 플레이어(사람 우선)의 손패
-      viewHand: (cur && !cur.bot ? cur : this.cards.find((x) => !x.bot) || cur)?.hand || [],
-      viewCursor: (cur && !cur.bot ? cur : this.cards.find((x) => !x.bot) || cur)?.cursor || 0,
+      // 사람이 혼자면 큰 화면에 손패를 보여준다. 둘 이상이면 각자 휴대폰에만(secret)
+      viewHand: solo ? solo.hand : null,
+      viewCursor: solo ? solo.cursor : 0,
+    };
+  }
+
+  secret(c) {
+    if (this.phase !== 'play' || c.out) return null;
+    const myTurn = this.currentCard() === c;
+    return {
+      ui: 'onecard',
+      hand: c.hand,
+      ok: c.hand.map((card) => this.canPlay(card)),
+      cursor: c.cursor,
+      myTurn,
+      drawN: Math.max(1, this.attackStack),
+      attack: this.attackStack,
+      top: this.topCard(),
+      suit: this.activeSuit,
     };
   }
 }

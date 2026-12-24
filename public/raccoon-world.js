@@ -63,6 +63,20 @@
     DROP_RATIO: 0.3,
   };
 
+  // 너구리 도둑 찾기(src/party/thief.js) 전용: 마당 가운데 먹이 창고와 규칙 숫자
+  const STORE = { x: -0.5, z: -3.5, r: 0.75 };
+  const THIEF = {
+    GATHER_MS: 90000,
+    CHECK_MS: 30000,   // 창고 점검 간격
+    VOTE_MS: 30000,
+    REVEAL_MS: 7000,
+    CARRY: 3,          // 한 번에 들 수 있는 먹이
+    STEAL: 2,          // 한 번에 빼돌리는 개수
+    GOAL: 6,           // 도둑이 이기려면 빼돌려야 하는 개수
+    SNEAK_MS: 9000,    // 몰래 행동(빼돌리기, 세어 보기) 간격
+    STORE_DIST: 1.5,
+  };
+
   const DOG_PATH = [[-6, -9], [6, -9], [11, -2], [6, 6], [-4, 5], [-11, -3]];
 
   /** 원 장애물·경계에서 밀어낸 위치 */
@@ -90,5 +104,5 @@
     return { x: 0, z: 6 };
   }
 
-  return { BOUNDS, HOUSE, OBSTACLES, CANS, FOODS, RULES, DOG_PATH, resolve, freeSpot };
+  return { BOUNDS, HOUSE, OBSTACLES, CANS, FOODS, RULES, STORE, THIEF, DOG_PATH, resolve, freeSpot };
 });

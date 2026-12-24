@@ -81,6 +81,7 @@ class PokerGame extends PartyGame {
     this.currentBet = 0;
     this.handNum = 1;
     this.maxHands = 5;
+    this.reveal = false;     // 진짜 쇼다운(패 공개)일 때만 true. 모두 폴드해서 끝나면 패를 숨긴 채 둔다
     this.street = 'preflop'; // preflop | flop | turn | river | showdown
     this.turnIdx = 0;
     this.stageAt = 0;
@@ -108,7 +109,9 @@ class PokerGame extends PartyGame {
     this.pot = 0;
     this.currentBet = 20;
     this.street = 'preflop';
+    this.reveal = false;
     for (const c of this.cards) {
+      c.bestHand = '';
       c.hole = [this.deck.pop(), this.deck.pop()];
       c.folded = c.chips <= 0;
       c.bet = 0;
@@ -142,8 +145,12 @@ class PokerGame extends PartyGame {
       this.dirty = true;
       return;
     }
-    if (msg.type !== 'button') return;
     const now = this.now();
+    if (msg.type === 'act') { // 휴대폰 터치 버튼
+      if (['fold', 'call', 'raise'].includes(msg.a)) this.doAction(cur, msg.a, now);
+      return;
+    }
+    if (msg.type !== 'button') return;
     if (cur.wantFold && msg.b === 'B') this.doAction(cur, 'fold', now);
     else if (msg.b === 'A') this.doAction(cur, 'call', now);
     else if (msg.b === 'B') this.doAction(cur, 'raise', now);
@@ -226,6 +233,7 @@ class PokerGame extends PartyGame {
         c.bestHand = ev.name;
         if (ev.score > bestEv.score) { bestEv = ev; bestC = c; }
       }
+      this.reveal = true;
       this.finishHand(bestC, now, bestEv.name);
       return;
     }
@@ -285,14 +293,15 @@ class PokerGame extends PartyGame {
       chips: c.chips,
       folded: c.folded,
       myTurn: this.currentCard() === c,
-      hole: (!c.bot || this.street === 'showdown') ? c.hole : null,
+      hole: this.reveal && !c.folded ? c.hole : null,
+      holeCount: c.folded ? 0 : c.hole.length,
       bestHand: c.bestHand || '',
     };
   }
 
   snapshotExtra() {
     const cur = this.currentCard();
-    const human = this.cards.find((x) => !x.bot) || cur;
+    const solo = this.active.length === 1 ? this.active[0] : null; // 혼자면 큰 화면에 보여도 된다
     return {
       tableMode: 'poker',
       street: this.street,
@@ -304,7 +313,28 @@ class PokerGame extends PartyGame {
       currentId: cur ? cur.clientId : null,
       currentName: cur ? cur.name : '',
       lastAction: this.lastAction,
-      viewHole: human ? human.hole : [],
+      reveal: this.reveal,
+      viewHole: solo ? solo.hole : null,
+    };
+  }
+
+  secret(c) {
+    if (this.phase !== 'play' || !c.hole.length) return null;
+    const myTurn = this.currentCard() === c && this.street !== 'showdown' && !c.folded;
+    const need = Math.max(0, Math.min(c.chips, this.currentBet - c.bet));
+    const raise = Math.min(c.chips, this.currentBet + 40 - c.bet);
+    const all = [...c.hole, ...this.community];
+    return {
+      ui: 'poker',
+      hand: c.hole,
+      community: this.community,
+      folded: c.folded,
+      myTurn,
+      rank: all.length >= 5 ? evaluateBest(all).name : c.hole[0].v === c.hole[1].v ? '원페어' : '',
+      pot: this.pot,
+      need,
+      raise,
+      canRaise: raise > need,
     };
   }
 }

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>너구리 도둑 찾기</title>
+  <link rel="stylesheet" href="raccoon.css" />
+  <link rel="stylesheet" href="thief.css" />
+</head>
+<body>
+  <canvas id="cv"></canvas>
+  <div id="labels" class="labels"></div>
+
+  <div id="lobby" class="lobby">
+    <div class="title">
+      <div class="kicker">한 마리는 도둑이에요</div>
+      <h1>너구리 도둑 찾기</h1>
+      <p>다 같이 먹이를 모아 창고를 채워요. 그런데 한 마리는 <b>몰래 빼돌리는 도둑</b>이에요. 정체는 각자 휴대폰에만 떠요.<br />
+        창고 앞에서 <b class="a">A</b> 넣기, <b class="b">B</b> 몰래 행동(도둑은 빼돌리고, 다른 너구리는 남은 개수를 세요). 90초 뒤 투표로 도둑을 찾아내요.</p>
+      <ul class="foods"><li>먹이는 3개까지 들어요</li><li>30초마다 창고 점검</li><li>도둑은 6개 이상 빼돌리면 성공</li></ul>
+    </div>
+    <div class="join">
+      <img id="qr" alt="QR" />
+      <div>
+        <div class="muted">휴대폰으로 QR을 찍거나 방 코드 입력</div>
+        <div id="roomCode" class="code">····</div>
+        <a id="ctrlLink" class="link" target="_blank"></a>
+        <div id="lobbyPlayers" class="lp"></div>
+        <button id="startBtn" class="start">▶ 시작</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="hud" class="hud hidden">
+    <div id="timer" class="timer">2:00</div>
+    <ol id="board" class="board"></ol>
+    <div class="roomtag">방 <b id="roomTag"></b></div>
+  </div>
+  <div id="check" class="t-check hidden"></div>
+  <div id="stage" class="t-stage hidden"></div>
+  <div id="banner" class="banner hidden"></div>
+  <div id="count" class="count hidden"></div>
+  <div id="result" class="result hidden"></div>
+  <div class="corner">
+    <button id="soundBtn" title="소리">🔇</button>
+    <button id="newGame" title="대기실로">↺</button>
+    <a id="exitGame" href="/" title="게임 나가기">⌂</a>
+  </div>
+  <div id="glError" class="gl-error hidden">이 브라우저에서 3D(WebGL)를 쓸 수 없어요. 크롬이나 사파리 최신 버전으로 열어 주세요.</div>
+
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three.module.js", "three/addons/": "/vendor/jsm/" } }
+  </script>
+  <script src="net.js"></script>
+  <script>window.RACCOON_KIND = 'thief';</script>
+  <script src="raccoon-world.js"></script>
+  <script type="module" src="raccoon.js"></script>
+</body>
+</html>

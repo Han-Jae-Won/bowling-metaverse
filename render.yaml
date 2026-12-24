@@ -14,3 +14,5 @@ services:
         value: "0"        # Render가 앞단에서 https를 해 주므로 자체 인증서 서버는 끈다
       - key: NODE_VERSION
         value: "22"
+      - key: DATABASE_URL   # 레벨·코인·랭킹을 보관할 Postgres 주소(Render 화면에서 직접 입력). 비우면 서버가 쉴 때 기록이 사라진다
+        sync: false

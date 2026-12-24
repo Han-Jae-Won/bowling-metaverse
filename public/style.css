@@ -270,3 +270,17 @@ body {
   .hero h1 { font-size: 1.55rem; }
   .cards-grid { grid-template-columns: 1fr; }
 }
+
+/* 파티 모드 입구 */
+.party-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 18px; margin: 16px 0 0; padding: 26px 28px; min-height: 132px;
+  border-radius: 18px 18px 0 0; text-decoration: none; color: #fff;
+  background: linear-gradient(90deg, rgba(8,13,19,.94) 25%, rgba(8,13,19,.35)), url(thumbs/raccoon.jpg) center 60% / cover;
+  border: 1px solid rgba(255,255,255,.12); border-bottom: 0;
+}
+.party-banner b { display: block; font-size: 1.7rem; letter-spacing: -.02em; }
+.party-banner small { display: block; margin-top: 4px; color: #d0d8df; font-size: .95rem; line-height: 1.5; }
+.party-banner .pb-go { flex: none; padding: 12px 22px; border-radius: 12px; background: #d9b36a; color: #1c1406; font-weight: 800; }
+.party-banner:hover .pb-go { filter: brightness(1.1); }
+.party-rooms { border-radius: 0 0 18px 18px; border: 1px solid rgba(255,255,255,.12); border-top: 0; }
+.card.feature.thief { background: linear-gradient(135deg, rgba(40,44,62,.94), rgba(70,44,26,.94)); }

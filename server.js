@@ -8,6 +8,7 @@
  * 환경 변수
  *  PORT        HTTP 포트 (기본 3000)
  *  HTTPS_PORT  HTTPS 포트 (기본 3443, 0이면 끔. 클라우드처럼 앞단에서 HTTPS를 주면 0)
+ *  DATABASE_URL  Postgres 주소. 있으면 레벨·랭킹을 거기에 저장(없으면 data/profiles.json)
  */
 const http = require('http');
 const https = require('https');
@@ -18,6 +19,7 @@ const { WebSocketServer } = require('ws');
 const QRCode = require('qrcode');
 const { RoomManager } = require('./src/rooms');
 const { ProfileStore, COSMETICS, TIERS } = require('./src/profile');
+const { ProfileDb } = require('./src/profile-db');
 
 const PORT = Number(process.env.PORT || 3000);
 const HTTPS_PORT = Number(process.env.HTTPS_PORT ?? 3443);
@@ -136,7 +138,7 @@ async function handleHttp(req, res, rooms, profiles) {
     const body = await readBody(req);
     const p = profiles.getOrCreate(body.id, body.name);
     if (!p) { res.writeHead(400, { 'Content-Type': MIME['.json'] }); return res.end(JSON.stringify({ ok: false })); }
-    profiles.scheduleSave();
+    profiles.touch(p);
     res.writeHead(200, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store' });
     return res.end(JSON.stringify({ ok: true, profile: profiles.publicView(p) }));
   }
@@ -215,8 +217,10 @@ function attachWs(server, rooms) {
   return wss;
 }
 
-async function start({ port = PORT, httpsPort = HTTPS_PORT, quiet = false, profileFile = path.join(__dirname, 'data', 'profiles.json') } = {}) {
-  const profiles = new ProfileStore(profileFile);
+async function start({ port = PORT, httpsPort = HTTPS_PORT, quiet = false, profileFile = path.join(__dirname, 'data', 'profiles.json'), databaseUrl = process.env.DATABASE_URL || '' } = {}) {
+  const profiles = new ProfileStore(profileFile, { db: databaseUrl ? new ProfileDb(databaseUrl) : null });
+  // 기록을 먼저 읽고 연다. DB가 느리거나 죽어 있어도 게임은 열리게 최대 8초만 기다린다
+  await Promise.race([profiles.connectDb(), new Promise((r) => setTimeout(r, 8000).unref())]);
   const rooms = new RoomManager({ profiles });
   const servers = [];
 
@@ -252,16 +256,25 @@ async function start({ port = PORT, httpsPort = HTTPS_PORT, quiet = false, profi
     rooms,
     httpPort: httpServer.address().port,
     httpsPort: httpsServer ? httpsServer.address().port : null,
-    close: () => {
+    close: async () => {
       clearInterval(heartbeat);
       rooms.closeAll();
+      await profiles.close();
       return Promise.all(servers.map((s) => new Promise((r) => s.close(r))));
     },
   };
 }
 
 if (require.main === module) {
-  start().catch((e) => { console.error(e); process.exit(1); });
+  start().then((srv) => {
+    // Render는 쉬거나 다시 배포할 때 SIGTERM을 보낸다. 밀린 기록을 저장하고 끝낸다
+    for (const sig of ['SIGTERM', 'SIGINT']) {
+      process.once(sig, () => {
+        setTimeout(() => process.exit(0), 5000).unref();
+        srv.close().catch((e) => console.error(e)).finally(() => process.exit(0));
+      });
+    }
+  }).catch((e) => { console.error(e); process.exit(1); });
 }
 
 module.exports = { start };

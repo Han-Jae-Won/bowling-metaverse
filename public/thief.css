@@ -1,0 +1,12 @@
+/* 너구리 도둑 찾기: 창고 점검표, 투표·정체 공개 */
+.t-check { position: fixed; left: 18px; top: 108px; z-index: 12; display: flex; flex-direction: column; gap: 5px; min-width: 176px; padding: 12px 14px; border-radius: 14px; background: rgba(8,12,18,.62); backdrop-filter: blur(6px); font-size: 15px; }
+.t-check b { color: #f0cf8c; }
+.t-check span { display: flex; justify-content: space-between; color: #c6d0d9; }
+.t-check i { font-style: normal; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
+.t-check .bad, .t-check .bad i { color: #f79a8a; }
+.t-stage { position: fixed; left: 50%; bottom: 7vh; transform: translateX(-50%); z-index: 14; width: max-content; max-width: 90vw; padding: 20px 34px; border-radius: 20px; text-align: center; background: rgba(8,12,18,.78); backdrop-filter: blur(10px); }
+.t-stage h2 { margin: 0; font-size: clamp(26px, 3.6vw, 54px); letter-spacing: -.02em; }
+.t-stage p { margin: 6px 0 0; color: #c6d0d9; font-size: clamp(14px, 1.4vw, 21px); }
+.t-stage ul { list-style: none; display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin: 12px 0 0; padding: 0; }
+.t-stage li { padding: 5px 13px; border-radius: 10px; background: rgba(255,255,255,.09); }
+.t-stage li b { color: #f79a8a; margin-left: 4px; }
